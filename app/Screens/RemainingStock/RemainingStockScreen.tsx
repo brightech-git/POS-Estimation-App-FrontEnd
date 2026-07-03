@@ -26,7 +26,6 @@ import { Colors, Typography, Spacing, Radius, Shadow } from '../../components/co
 import { useRemainingStock } from '../../api/hooks/useRemainingStock';
 import { useStockLookup } from '../../api/hooks/useStockLookup';
 import { GROUP_BY_OPTIONS } from '../../types/RemainingStock';
-import type { RemainingStockItem } from '../../types/RemainingStock';
 import type { RootStackParamList } from '../../Navigations/AppNavigator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'RemainingStock'>;
@@ -45,51 +44,28 @@ const isoFromParts = (y: number, m: number, d: number): string =>
 
 const daysInMonth = (y: number, m: number) => new Date(y, m, 0).getDate();
 
-// ── Table columns ────────────────────────────────────────────────────
-const COLUMNS = [
-  { key: 'tagNo',          title: 'Tag No',      width: 90,  sortable: true  },
-  { key: 'productName',    title: 'Product',      width: 120, sortable: true  },
-  {
-    key: 'subProductName', title: 'Sub Product',  width: 110, sortable: false,
-    render: (v: string | null) => <Text style={cellText}>{v ?? '—'}</Text>,
-  },
-  {
-    key: 'brandName',      title: 'Brand',        width: 90,  sortable: false,
-    render: (v: string | null) => <Text style={cellText}>{v ?? '—'}</Text>,
-  },
-  {
-    key: 'sizeName',       title: 'Size',         width: 70,  sortable: false,
-    render: (v: string | null) => <Text style={cellText}>{v ?? '—'}</Text>,
-  },
-  { key: 'tagedPCS',   title: 'Tgd PCS',  width: 72, sortable: true, align: 'right' as const },
-  { key: 'salePCS',    title: 'Sale PCS', width: 72, sortable: true, align: 'right' as const },
-  { key: 'balancePCS', title: 'Bal PCS',  width: 72, sortable: true, align: 'right' as const },
-  {
-    key: 'tagedWT',    title: 'Tgd Wt',   width: 72, sortable: true, align: 'right' as const,
-    render: (v: number) => <Text style={cellText}>{Number(v).toFixed(3)}</Text>,
-  },
-  {
-    key: 'saleWT',     title: 'Sale Wt',  width: 72, sortable: true, align: 'right' as const,
-    render: (v: number) => <Text style={cellText}>{Number(v).toFixed(3)}</Text>,
-  },
-  {
-    key: 'balanceWT',  title: 'Bal Wt',   width: 72, sortable: true, align: 'right' as const,
-    render: (v: number) => <Text style={cellText}>{Number(v).toFixed(3)}</Text>,
-  },
-];
+// ── Dynamic column helpers ───────────────────────────────────────────
+/** camelCase / mixed → "Title With Spaces" */
+const keyToTitle = (key: string): string =>
+  key
+    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/^[a-z]/, c => c.toUpperCase());
 
 // ── Types ─────────────────────────────────────────────────────────────
 interface FilterState {
   fromDate:        string;
   toDate:          string;
   productCode:     string;   // local only — used for cascade, NOT sent to API
-  productName:     string;   // sent to API as productName text filter
+  productName:     string;   // display only
   subProductCode:  string;   // sent to API
   subProductName:  string;   // display only
   sizeCode:        string;   // sent to API
   sizeName:        string;   // display only
   brandCode:       string;   // sent to API
   brandName:       string;   // display only
+  vendorCode:      string;   // sent to API
+  vendorName:      string;   // display only
   groupBy:         string[];
 }
 
@@ -104,6 +80,8 @@ const makeInitialFilters = (): FilterState => ({
   sizeName:        '',
   brandCode:       '',
   brandName:       '',
+  vendorCode:      '',
+  vendorName:      '',
   groupBy:         [],
 });
 
@@ -115,6 +93,7 @@ const toParams = (f: FilterState, tagNo: string) => ({
   subProductCode: f.subProductCode    || undefined,
   sizeCode:       f.sizeCode          || undefined,
   brandCode:      f.brandCode         || undefined,
+  vendorCode:     f.vendorCode        || undefined,
   groupBy:        f.groupBy.length ? f.groupBy.join(',') : undefined,
 });
 
@@ -139,6 +118,7 @@ const RemainingStockScreen: React.FC<Props> = ({ navigation }) => {
     (appliedFilters.subProductCode ? 1 : 0) +
     (appliedFilters.brandCode      ? 1 : 0) +
     (appliedFilters.sizeCode       ? 1 : 0) +
+    (appliedFilters.vendorCode     ? 1 : 0) +
     appliedFilters.groupBy.length
   ), [appliedFilters]);
 
@@ -157,6 +137,8 @@ const RemainingStockScreen: React.FC<Props> = ({ navigation }) => {
       chips.push({ key: 'brandCode', label: 'Brand', value: appliedFilters.brandName || appliedFilters.brandCode });
     if (appliedFilters.sizeCode)
       chips.push({ key: 'sizeCode', label: 'Size', value: appliedFilters.sizeName || appliedFilters.sizeCode });
+    if (appliedFilters.vendorCode)
+      chips.push({ key: 'vendorCode', label: 'Vendor', value: appliedFilters.vendorName || appliedFilters.vendorCode });
     appliedFilters.groupBy.forEach(item => {
       const opt = GROUP_BY_OPTIONS.find(o => o.value === item);
       chips.push({ key: `groupBy:${item}`, label: 'Group', value: opt?.label ?? item });
@@ -225,6 +207,8 @@ const RemainingStockScreen: React.FC<Props> = ({ navigation }) => {
       updated = { ...appliedFilters, brandCode: '', brandName: '' };
     } else if (key === 'sizeCode') {
       updated = { ...appliedFilters, sizeCode: '', sizeName: '' };
+    } else if (key === 'vendorCode') {
+      updated = { ...appliedFilters, vendorCode: '', vendorName: '' };
     } else {
       updated = { ...appliedFilters, [key]: '' };
     }
@@ -245,6 +229,36 @@ const RemainingStockScreen: React.FC<Props> = ({ navigation }) => {
   }, [draftFilters, tagNo, fetch]);
 
   const summary = data?.summary;
+
+  // Build columns dynamically from first data row — no hardcoded keys
+  const dynamicColumns = useMemo(() => {
+    if (!data?.data?.length) return [];
+    const sample = data.data[0] as Record<string, unknown>;
+    return Object.keys(sample).map(key => {
+      // Find a non-null value to detect type
+      const sampleVal = (data.data as Record<string, unknown>[])
+        .map(r => r[key])
+        .find(v => v != null);
+      const isNumeric = typeof sampleVal === 'number';
+      const isWT      = key.toLowerCase().endsWith('wt');
+      const isCode    = key.toLowerCase().endsWith('code');
+
+      return {
+        key,
+        title: keyToTitle(key),
+        width: 100,
+        sortable: true,
+        align: (isNumeric && !isCode ? 'right' : 'left') as 'left' | 'right',
+        render: isWT
+          ? (v: unknown) => (
+              <Text style={cellText}>{v != null ? Number(v).toFixed(3) : '—'}</Text>
+            )
+          : (v: unknown) => (
+              <Text style={cellText}>{v != null ? String(v) : '—'}</Text>
+            ),
+      };
+    });
+  }, [data?.data]);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -370,10 +384,10 @@ const RemainingStockScreen: React.FC<Props> = ({ navigation }) => {
                 {data.count} record{data.count !== 1 ? 's' : ''}
                 {data.groupBy ? `  •  Grouped by: ${data.groupBy}` : ''}
               </Text>
-              <Table<RemainingStockItem>
-                columns={COLUMNS}
+              <Table
+                columns={dynamicColumns}
                 data={data.data}
-                keyExtractor={(item, i) => `${item.tagNo}-${i}`}
+                keyExtractor={(item: any, i) => `${item.tagNo}-${i}`}
                 emptyText="No stock records found."
                 striped
               />
@@ -647,7 +661,7 @@ interface FilterModalProps {
 const FilterModal: React.FC<FilterModalProps> = ({
   visible, filters, onChange, onApply, onReset, onClose,
 }) => {
-  const { fetchProducts, fetchSubProducts, fetchBrands, fetchSizes, fetchCascade } = useStockLookup();
+  const { fetchProducts, fetchSubProducts, fetchBrands, fetchSizes, fetchCascade, fetchVendors } = useStockLookup();
 
   const toggleGroup = (val: string) => {
     const next = filters.groupBy.includes(val)
@@ -671,7 +685,7 @@ const FilterModal: React.FC<FilterModalProps> = ({
   };
 
   // ── Selection modal state ───────────────────────────────────────────
-  type SelectorField = 'product' | 'subProduct' | 'brand' | 'size';
+  type SelectorField = 'product' | 'subProduct' | 'brand' | 'size' | 'vendor';
 
   const [selectorField,    setSelectorField]    = useState<SelectorField>('product');
   const [selectorTitle,    setSelectorTitle]    = useState('');
@@ -742,6 +756,14 @@ const FilterModal: React.FC<FilterModalProps> = ({
           .filter(s => s.SIZECODE != null && s.SIZENAME?.trim())
           .map(s => ({ label: s.SIZENAME, value: String(s.SIZECODE) }));
         setAllAndItems(items);
+
+      } else if (field === 'vendor') {
+        setSelectorTitle('Select Vendor');
+        const res = await fetchVendors(undefined, 0, 200);
+        const items = (res?.content ?? [])
+          .filter(v => v.VENDORCODE != null && v.VENDORNAME?.trim())
+          .map(v => ({ label: v.VENDORNAME, value: String(v.VENDORCODE) }));
+        setAllAndItems(items);
       }
     } catch (err: any) {
       const msg = err?.message || 'Failed to load. Check connection.';
@@ -752,7 +774,7 @@ const FilterModal: React.FC<FilterModalProps> = ({
       setSelectorLoading(false);
     }
   }, [filters.productCode, filters.subProductCode, filters.productName, filters.subProductName,
-      fetchProducts, fetchSubProducts, fetchBrands, fetchSizes]);
+      fetchProducts, fetchSubProducts, fetchBrands, fetchSizes, fetchVendors]);
 
   // ── Cascade search: fires when selectorSearch changes (product/subProduct only) ──
   useEffect(() => {
@@ -823,6 +845,8 @@ const FilterModal: React.FC<FilterModalProps> = ({
       onChange({ ...filters, brandCode: value, brandName: label });
     } else if (selectorField === 'size') {
       onChange({ ...filters, sizeCode: value, sizeName: label });
+    } else if (selectorField === 'vendor') {
+      onChange({ ...filters, vendorCode: value, vendorName: label });
     }
     setSelectorOpen(false);
   }, [selectorField, filters, onChange]);
@@ -832,6 +856,7 @@ const FilterModal: React.FC<FilterModalProps> = ({
     if (selectorField === 'subProduct') return filters.subProductCode;
     if (selectorField === 'brand')      return filters.brandCode;
     if (selectorField === 'size')       return filters.sizeCode;
+    if (selectorField === 'vendor')     return filters.vendorCode;
     return '';
   })();
 
@@ -909,6 +934,15 @@ const FilterModal: React.FC<FilterModalProps> = ({
                   rightValue={filters.sizeName}
                   onRightPress={() => openSelector('size')}
                   onRightClear={() => onChange({ ...filters, sizeCode: '', sizeName: '' })}
+                />
+
+                {/* Vendor */}
+                <Text style={styles.sheetGroupLabel}>Vendor</Text>
+                <PickerButton
+                  label="Vendor"
+                  value={filters.vendorName}
+                  onPress={() => openSelector('vendor')}
+                  onClear={() => onChange({ ...filters, vendorCode: '', vendorName: '' })}
                 />
 
                 {/* Group By — multi select */}

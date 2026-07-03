@@ -115,7 +115,7 @@ function Table<T = any>({
                 disabled={!col.sortable}
                 activeOpacity={col.sortable ? 0.7 : 1}
               >
-                <Text style={styles.headerText} numberOfLines={1}>
+                <Text style={styles.headerText}>
                   {col.title}
                 </Text>
                 {col.sortable && (
@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
   },
   headerCell: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingHorizontal: Spacing.sm,
   },
   headerText: {

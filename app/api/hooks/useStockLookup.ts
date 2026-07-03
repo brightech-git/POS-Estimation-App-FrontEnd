@@ -4,6 +4,7 @@ import {
   fetchBrands,
   fetchSizes,
   fetchCascade,
+  fetchVendors,
 } from '../services/stockLookupService';
 
 export type {
@@ -12,6 +13,7 @@ export type {
   BrandOption,
   SizeOption,
   CascadeItem,
+  VendorOption,
 } from '../services/stockLookupService';
 
 export const useStockLookup = () => ({
@@ -20,4 +22,5 @@ export const useStockLookup = () => ({
   fetchBrands,
   fetchSizes,
   fetchCascade,
+  fetchVendors,
 });

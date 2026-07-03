@@ -1,122 +1,497 @@
-import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Dimensions,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  SafeAreaView,
+  StatusBar,
+} from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
-import Header             from '../../components/common/Header';
 import { AsyncStorageHelper } from '../../utils/AsyncStorageHelper';
 import { Colors, Typography, Spacing, Radius, Shadow } from '../../components/common/theme';
+import { useDashboard } from '../../api/hooks/useDashboard';
+import { sumByType, getPaymentSummary } from '../../types/Dashboard';
 import type { RootStackParamList } from '../../Navigations/AppNavigator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
+type Tab = 'dashboard' | 'pages';
 
+// ── Date helpers ──────────────────────────────────────────────────────────────
+const todayISO = () => new Date().toISOString().split('T')[0];
+
+const fmtDisplay = (iso: string) => {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+};
+
+const isoFromParts = (y: number, m: number, d: number) =>
+  `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+const daysInMonth = (y: number, m: number) => new Date(y, m, 0).getDate();
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+const fmt = (n: number | null | undefined, dec = 2) =>
+  (n ?? 0).toLocaleString('en-IN', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+
+const W = Dimensions.get('window').width;
+
+// ── Payment colour map ────────────────────────────────────────────────────────
+const PAYMENT_COLORS: Record<string, string> = {
+  'CASH':         '#2E7D32',
+  'CREDIT CARD':  '#1565C0',
+  'UPI':          '#6A1B9A',
+  'NETBANKING':   '#0277BD',
+  'GIFT VOUCHER': '#EF6C00',
+  'PURCHASE':     '#4E342E',
+};
+const paymentColor = (type: string) => PAYMENT_COLORS[type] ?? '#546E7A';
+
+// ── Screen ────────────────────────────────────────────────────────────────────
 const HomeScreen: React.FC<Props> = ({ navigation }) => {
-  const [operName, setOperName] = useState('');
+  const [activeTab, setActiveTab]           = useState<Tab>('dashboard');
+  const [operName,  setOperName]            = useState('');
+  const [fromDate,  setFromDate]            = useState(todayISO());
+  const [toDate,    setToDate]              = useState(todayISO());
+  const [datePickerField, setDatePickerField] = useState<'from' | 'to' | null>(null);
+  const [dpValue,         setDpValue]         = useState('');
+
+  const { data, loading, error, fetch } = useDashboard();
 
   useEffect(() => {
     AsyncStorageHelper.getOperName().then(n => { if (n) setOperName(n); });
   }, []);
+
+  useEffect(() => {
+    fetch(fromDate, toDate);
+  }, []); // load on mount
+
+  const handleRefresh = useCallback(() => fetch(fromDate, toDate), [fromDate, toDate, fetch]);
+  const handleApply   = useCallback(() => fetch(fromDate, toDate), [fromDate, toDate, fetch]);
+
+  const openDatePicker = (field: 'from' | 'to') => {
+    setDatePickerField(field);
+    setDpValue(field === 'from' ? fromDate : toDate);
+  };
+
+  const confirmDate = () => {
+    if (datePickerField === 'from') setFromDate(dpValue);
+    else if (datePickerField === 'to') setToDate(dpValue);
+    setDatePickerField(null);
+  };
 
   const handleLogout = async () => {
     await AsyncStorageHelper.clearSession();
     navigation.replace('Login');
   };
 
+  // Derived
+  const totalSales     = data ? sumByType(data.salesCollection, 'Sales Amount')        : 0;
+  const totalReturn    = data ? sumByType(data.salesCollection, 'Sales Return Amount') : 0;
+  const totalCancel    = data ? sumByType(data.salesCollection, 'Cancel Amount')       : 0;
+  const netSales       = totalSales - totalReturn - totalCancel;
+  const paymentSummary = data ? getPaymentSummary(data.salesCollection)                : [];
+
   return (
-    <View style={styles.root}>
-      <Header
-        title="POS Home"
-        actions={[
-          {
-            icon: <Text style={styles.logoutIcon}>⏻</Text>,
-            onPress: handleLogout,
-            label: 'Logout',
-          },
-        ]}
-      />
+    <SafeAreaView style={s.safe}>
+      <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
 
-      <View style={styles.content}>
-        {operName ? (
-          <Text style={styles.welcome}>Welcome, {operName} 👋</Text>
-        ) : null}
-
-        <Text style={styles.sectionTitle}>Modules</Text>
-
-        <TouchableOpacity
-          style={styles.card}
-          activeOpacity={0.85}
-          onPress={() => navigation.navigate('Estimation')}
-        >
-          <Text style={styles.cardIcon}>📋</Text>
-          <View style={styles.cardText}>
-            <Text style={styles.cardLabel}>Estimation</Text>
-            <Text style={styles.cardSub}>Create & manage estimates</Text>
-          </View>
-          <Text style={styles.cardArrow}>›</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.card, { marginTop: Spacing.md }]}
-          activeOpacity={0.85}
-          onPress={() => navigation.navigate('RemainingStock')}
-        >
-          <Text style={styles.cardIcon}>📦</Text>
-          <View style={styles.cardText}>
-            <Text style={styles.cardLabel}>Remaining Stock</Text>
-            <Text style={styles.cardSub}>View & filter stock balances</Text>
-          </View>
-          <Text style={styles.cardArrow}>›</Text>
+      {/* ── Top Bar ── */}
+      <View style={s.topBar}>
+        <View>
+          <Text style={s.appName}>RTM POS</Text>
+          {operName ? <Text style={s.welcomeTxt}>Welcome, {operName} 👋</Text> : null}
+        </View>
+        <TouchableOpacity onPress={handleLogout} style={s.logoutBtn} activeOpacity={0.8}>
+          <Text style={s.logoutTxt}>⏻  Logout</Text>
         </TouchableOpacity>
       </View>
+
+      {/* ── Content (flex:1 so bottom tab stays fixed) ── */}
+      <View style={s.content}>
+        {activeTab === 'dashboard' ? (
+          <ScrollView
+            contentContainerStyle={s.scroll}
+            showsVerticalScrollIndicator={false}
+            refreshControl={<RefreshControl refreshing={loading} onRefresh={handleRefresh} colors={[Colors.primary]} />}
+          >
+            {/* Date Range */}
+            <View style={s.dateCard}>
+              <Text style={s.dateSectionLabel}>Date Range</Text>
+              <View style={s.dateRow}>
+                <TouchableOpacity style={s.dateBtn} onPress={() => openDatePicker('from')} activeOpacity={0.8}>
+                  <Text style={s.dateBtnLabel}>From</Text>
+                  <Text style={s.dateBtnValue}>📅 {fmtDisplay(fromDate)}</Text>
+                </TouchableOpacity>
+                <View style={s.dateSep}><Text style={s.dateSepTxt}>→</Text></View>
+                <TouchableOpacity style={s.dateBtn} onPress={() => openDatePicker('to')} activeOpacity={0.8}>
+                  <Text style={s.dateBtnLabel}>To</Text>
+                  <Text style={s.dateBtnValue}>📅 {fmtDisplay(toDate)}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={s.applyBtn} onPress={handleApply} activeOpacity={0.8}>
+                  <Text style={s.applyBtnTxt}>Apply</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {!!error && (
+              <View style={s.errorBox}>
+                <Text style={s.errorTxt}>⚠  {error}</Text>
+              </View>
+            )}
+
+            {loading && !data && (
+              <View style={s.loaderWrap}>
+                <ActivityIndicator size="large" color={Colors.primary} />
+                <Text style={s.loaderTxt}>Loading dashboard…</Text>
+              </View>
+            )}
+
+            {!!data && (
+              <>
+                {/* Hero cards */}
+                <View style={s.heroRow}>
+                  <HeroCard icon="🧾" label="Total Bills"  value={String(data.billCount)}                               color={Colors.primary} />
+                  <HeroCard icon="👥" label="Customers"    value={fmt(data.masterSummary.uniqueCustomers, 0)}            color="#6A1B9A" />
+                  <HeroCard icon="🏷️" label="Tagged Pcs"  value={fmt(data.masterSummary.taggedPieces, 0)}              color="#2E7D32" />
+                </View>
+
+                {/* Sales Overview */}
+                <SectionCard title="Sales Overview" icon="📊">
+                  <StatRow label="Gross Sales"   value={`₹ ${fmt(totalSales)}`}  valueColor={Colors.primary} bold />
+                  <StatRow label="Sales Return"  value={`₹ ${fmt(totalReturn)}`} valueColor={Colors.error} />
+                  <StatRow label="Cancel Amount" value={`₹ ${fmt(totalCancel)}`} valueColor={Colors.warning} />
+                  <View style={s.divider} />
+                  <StatRow label="Net Sales"     value={`₹ ${fmt(netSales)}`}    valueColor={Colors.success} bold />
+                </SectionCard>
+
+                {/* Estimates */}
+                <SectionCard title="Estimates" icon="📋">
+                  <StatRow label="Estimate Amount"  value={`₹ ${fmt(data.estimates.estimateAmount)}`}    valueColor={Colors.primary} bold />
+                  <StatRow label="Purchase Amount"  value={`₹ ${fmt(data.estimates.purchaseAmount)}`}    valueColor={Colors.textPrimary} />
+                  <StatRow label="Sales Return"     value={`₹ ${fmt(data.estimates.salesReturnAmount)}`} valueColor={Colors.error} />
+                  <View style={s.divider} />
+                  <StatRow label="Total Discount"   value={`₹ ${fmt(data.estimates.totalDiscount)}`}     valueColor={Colors.warning} />
+                  <StatRow label="Total Tax"        value={`₹ ${fmt(data.estimates.totalTax)}`}          valueColor={Colors.textSecondary} />
+                </SectionCard>
+
+                {/* Payment Collection */}
+                {paymentSummary.length > 0 && (
+                  <SectionCard title="Payment Collection" icon="💳">
+                    {paymentSummary.map(p => (
+                      <View key={p.type} style={s.paymentRow}>
+                        <View style={[s.paymentDot, { backgroundColor: paymentColor(p.type) }]} />
+                        <Text style={s.paymentType}>{p.type}</Text>
+                        <Text style={[s.paymentAmt, { color: paymentColor(p.type) }]}>₹ {fmt(p.amount)}</Text>
+                      </View>
+                    ))}
+                  </SectionCard>
+                )}
+
+                {/* Master Summary */}
+                <SectionCard title="Master Summary" icon="🗂️">
+                  <View style={s.masterGrid}>
+                    <MasterChip icon="📦" label="Products"     value={data.masterSummary.activeProducts} />
+                    <MasterChip icon="🗃️" label="Sub Products" value={data.masterSummary.activeSubProducts} />
+                    <MasterChip icon="👷" label="Employees"    value={data.masterSummary.employees} />
+                    <MasterChip icon="🏪" label="Operators"    value={data.masterSummary.operators} />
+                    <MasterChip icon="🤝" label="Vendors"      value={data.masterSummary.vendors} />
+                    <MasterChip icon="🏷️" label="Non-Tagged"  value={data.masterSummary.nonTaggedPieces} />
+                  </View>
+                  <View style={s.divider} />
+                  <StatRow label="Tagged Stock Value" value={`₹ ${fmt(data.masterSummary.taggedValue)}`} valueColor={Colors.primary} bold />
+                </SectionCard>
+              </>
+            )}
+
+            <View style={{ height: Spacing.xxxl }} />
+          </ScrollView>
+        ) : (
+          /* ── Pages Tab ── */
+          <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+            <Text style={s.pagesTitle}>Modules</Text>
+            <Text style={s.pagesSub}>Select a module to open</Text>
+
+            <TouchableOpacity style={s.moduleCard} activeOpacity={0.85}
+              onPress={() => navigation.navigate('Estimation')}>
+              <View style={[s.moduleIconWrap, { backgroundColor: '#E3F2FD' }]}>
+                <Text style={s.moduleIcon}>📋</Text>
+              </View>
+              <View style={s.moduleTxt}>
+                <Text style={s.moduleTitle}>Estimation</Text>
+                <Text style={s.moduleSub}>Create &amp; manage estimates</Text>
+              </View>
+              <Text style={s.moduleArrow}>›</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={[s.moduleCard, { marginTop: Spacing.md }]} activeOpacity={0.85}
+              onPress={() => navigation.navigate('RemainingStock')}>
+              <View style={[s.moduleIconWrap, { backgroundColor: '#E8F5E9' }]}>
+                <Text style={s.moduleIcon}>📦</Text>
+              </View>
+              <View style={s.moduleTxt}>
+                <Text style={s.moduleTitle}>Remaining Stock</Text>
+                <Text style={s.moduleSub}>View &amp; filter stock balances</Text>
+              </View>
+              <Text style={s.moduleArrow}>›</Text>
+            </TouchableOpacity>
+
+            <View style={{ height: Spacing.xxxl }} />
+          </ScrollView>
+        )}
+      </View>
+
+      {/* ── Bottom Tab Bar ── */}
+      <View style={s.tabBar}>
+        <TouchableOpacity style={s.tabItem} onPress={() => setActiveTab('dashboard')} activeOpacity={0.8}>
+          <Text style={[s.tabIcon, activeTab === 'dashboard' && s.tabIconActive]}>📊</Text>
+          <Text style={[s.tabLabel, activeTab === 'dashboard' && s.tabLabelActive]}>Dashboard</Text>
+          {activeTab === 'dashboard' && <View style={s.tabIndicator} />}
+        </TouchableOpacity>
+
+        <TouchableOpacity style={s.tabItem} onPress={() => setActiveTab('pages')} activeOpacity={0.8}>
+          <Text style={[s.tabIcon, activeTab === 'pages' && s.tabIconActive]}>🗂️</Text>
+          <Text style={[s.tabLabel, activeTab === 'pages' && s.tabLabelActive]}>Modules</Text>
+          {activeTab === 'pages' && <View style={s.tabIndicator} />}
+        </TouchableOpacity>
+      </View>
+
+      {/* ── Date Picker Modal ── */}
+      <Modal
+        visible={datePickerField !== null}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setDatePickerField(null)}
+      >
+        <Pressable style={s.dpBackdrop} onPress={() => setDatePickerField(null)}>
+          <Pressable onPress={e => e.stopPropagation()} style={s.dpCard}>
+            <Text style={s.dpTitle}>{datePickerField === 'from' ? 'From Date' : 'To Date'}</Text>
+            <DatePicker value={dpValue} onChange={setDpValue} />
+            <View style={s.dpActions}>
+              <TouchableOpacity style={s.dpCancel} onPress={() => setDatePickerField(null)}>
+                <Text style={s.dpCancelTxt}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.dpConfirm} onPress={confirmDate}>
+                <Text style={s.dpConfirmTxt}>Confirm</Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </SafeAreaView>
+  );
+};
+
+// ── Sub-components ────────────────────────────────────────────────────────────
+
+const HeroCard = ({ icon, label, value, color }: { icon: string; label: string; value: string; color: string }) => (
+  <View style={[s.heroCard, { borderTopColor: color }]}>
+    <Text style={s.heroIcon}>{icon}</Text>
+    <Text style={[s.heroValue, { color }]}>{value}</Text>
+    <Text style={s.heroLabel}>{label}</Text>
+  </View>
+);
+
+const SectionCard = ({ title, icon, children }: { title: string; icon: string; children: React.ReactNode }) => (
+  <View style={s.sectionCard}>
+    <View style={s.sectionHeader}>
+      <Text style={s.sectionIcon}>{icon}</Text>
+      <Text style={s.sectionTitle}>{title}</Text>
+    </View>
+    {children}
+  </View>
+);
+
+const StatRow = ({ label, value, valueColor, bold }: { label: string; value: string; valueColor?: string; bold?: boolean }) => (
+  <View style={s.statRow}>
+    <Text style={s.statLabel}>{label}</Text>
+    <Text style={[s.statValue, valueColor ? { color: valueColor } : null, bold ? { fontWeight: '700' } : null]}>
+      {value}
+    </Text>
+  </View>
+);
+
+const MasterChip = ({ icon, label, value }: { icon: string; label: string; value: number }) => (
+  <View style={s.masterChip}>
+    <Text style={s.masterChipIcon}>{icon}</Text>
+    <Text style={s.masterChipValue}>{(value ?? 0).toLocaleString('en-IN')}</Text>
+    <Text style={s.masterChipLabel}>{label}</Text>
+  </View>
+);
+
+// ── Spinner Date Picker ───────────────────────────────────────────────────────
+const DatePicker = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => {
+  const parts = value.split('-');
+  const y = parseInt(parts[0]) || new Date().getFullYear();
+  const m = parseInt(parts[1]) || new Date().getMonth() + 1;
+  const d = parseInt(parts[2]) || new Date().getDate();
+
+  const clamp = (val: number, min: number, max: number) => Math.min(max, Math.max(min, val));
+  const update = (ny: number, nm: number, nd: number) => {
+    const maxD = daysInMonth(ny, nm);
+    onChange(isoFromParts(ny, nm, clamp(nd, 1, maxD)));
+  };
+
+  return (
+    <View style={s.dpSpinner}>
+      <SpinCol label="Day"   value={String(d).padStart(2, '0')}
+        onUp={() => update(y, m, d < daysInMonth(y,m) ? d+1 : 1)}
+        onDown={() => update(y, m, d > 1 ? d-1 : daysInMonth(y,m))} />
+      <SpinCol label="Month" value={MONTHS[m-1]}
+        onUp={() => update(y, m < 12 ? m+1 : 1, d)}
+        onDown={() => update(y, m > 1 ? m-1 : 12, d)} />
+      <SpinCol label="Year"  value={String(y)}
+        onUp={() => update(y+1, m, d)}
+        onDown={() => update(y-1, m, d)} />
     </View>
   );
 };
 
-const styles = StyleSheet.create({
-  root:    { flex: 1, backgroundColor: Colors.background },
-  content: { flex: 1, padding: Spacing.xl },
+const SpinCol = ({ label, value, onUp, onDown }: { label: string; value: string; onUp: () => void; onDown: () => void }) => (
+  <View style={s.spinCol}>
+    <Text style={s.spinLabel}>{label}</Text>
+    <TouchableOpacity style={s.spinArrow} onPress={onUp} activeOpacity={0.7}>
+      <Text style={s.spinArrowTxt}>▲</Text>
+    </TouchableOpacity>
+    <View style={s.spinValue}><Text style={s.spinValueTxt}>{value}</Text></View>
+    <TouchableOpacity style={s.spinArrow} onPress={onDown} activeOpacity={0.7}>
+      <Text style={s.spinArrowTxt}>▼</Text>
+    </TouchableOpacity>
+  </View>
+);
 
-  welcome: {
-    fontSize:     Typography.fontSizeLG,
-    fontWeight:   Typography.fontWeightSemiBold,
-    color:        Colors.textPrimary,
-    marginBottom: Spacing.xl,
+// ── Styles ────────────────────────────────────────────────────────────────────
+const s = StyleSheet.create({
+  safe:    { flex: 1, backgroundColor: Colors.primary },
+  content: { flex: 1, backgroundColor: Colors.background },
+
+  // Top bar
+  topBar: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: Spacing.xl, paddingTop: Spacing.xxl, paddingBottom: Spacing.lg,
+    backgroundColor: Colors.primary,
   },
+  appName:    { fontSize: Typography.fontSizeXXL, fontWeight: '800', color: Colors.white },
+  welcomeTxt: { fontSize: Typography.fontSizeSM, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
+  logoutBtn:  { backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: Radius.full, paddingHorizontal: Spacing.md, paddingVertical: 6 },
+  logoutTxt:  { fontSize: Typography.fontSizeSM, color: Colors.white, fontWeight: Typography.fontWeightSemiBold },
 
-  sectionTitle: {
-    fontSize:      Typography.fontSizeSM,
-    fontWeight:    Typography.fontWeightBold,
-    color:         Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginBottom:  Spacing.md,
-  },
+  scroll: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg },
 
-  card: {
-    flexDirection:   'row',
-    alignItems:      'center',
+  // Bottom tab bar
+  tabBar: {
+    flexDirection: 'row',
     backgroundColor: Colors.white,
-    borderRadius:    Radius.lg,
-    padding:         Spacing.lg,
-    ...Shadow.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    paddingBottom: Spacing.sm,
+    ...Shadow.lg,
   },
-  cardIcon:  { fontSize: 32, marginRight: Spacing.md },
-  cardText:  { flex: 1 },
-  cardLabel: {
-    fontSize:   Typography.fontSizeMD,
-    fontWeight: Typography.fontWeightBold,
-    color:      Colors.textPrimary,
+  tabItem: {
+    flex: 1, alignItems: 'center', paddingTop: Spacing.sm,
+    paddingBottom: 2, position: 'relative',
   },
-  cardSub: {
-    fontSize:  Typography.fontSizeXS,
-    color:     Colors.textSecondary,
-    marginTop: 2,
-  },
-  cardArrow: {
-    fontSize: 28,
-    color:    Colors.textSecondary,
+  tabIcon:        { fontSize: 22 },
+  tabIconActive:  { },
+  tabLabel:       { fontSize: 11, color: Colors.textDisabled, marginTop: 3, fontWeight: '600' },
+  tabLabelActive: { color: Colors.primary },
+  tabIndicator:   {
+    position: 'absolute', top: 0, left: '20%', right: '20%',
+    height: 3, backgroundColor: Colors.primary, borderRadius: 2,
   },
 
-  logoutIcon: { color: Colors.white, fontSize: 18 },
+  // Date range
+  dateCard: {
+    backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.md,
+    marginBottom: Spacing.lg, ...Shadow.sm,
+  },
+  dateSectionLabel: {
+    fontSize: Typography.fontSizeXS, fontWeight: Typography.fontWeightBold,
+    color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.7,
+    marginBottom: Spacing.sm,
+  },
+  dateRow:      { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  dateBtn:      { flex: 1, backgroundColor: Colors.background, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border, padding: Spacing.sm },
+  dateBtnLabel: { fontSize: 10, color: Colors.textSecondary, fontWeight: '600', textTransform: 'uppercase' },
+  dateBtnValue: { fontSize: Typography.fontSizeSM, color: Colors.textPrimary, fontWeight: '600', marginTop: 2 },
+  dateSep:      { alignItems: 'center' },
+  dateSepTxt:   { fontSize: 16, color: Colors.textDisabled },
+  applyBtn:     { backgroundColor: Colors.primary, borderRadius: Radius.md, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm + 2 },
+  applyBtnTxt:  { fontSize: Typography.fontSizeSM, color: Colors.white, fontWeight: Typography.fontWeightBold },
+
+  errorBox:  { backgroundColor: Colors.errorBg, borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.md, borderLeftWidth: 3, borderLeftColor: Colors.error },
+  errorTxt:  { color: Colors.error, fontSize: Typography.fontSizeSM },
+  loaderWrap:{ alignItems: 'center', paddingVertical: Spacing.xxxl },
+  loaderTxt: { marginTop: Spacing.md, color: Colors.textSecondary, fontSize: Typography.fontSizeSM },
+
+  // Hero cards
+  heroRow: { flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.lg },
+  heroCard: { flex: 1, backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center', borderTopWidth: 3, ...Shadow.sm },
+  heroIcon:  { fontSize: 22, marginBottom: 4 },
+  heroValue: { fontSize: Typography.fontSizeLG, fontWeight: '800', marginBottom: 2 },
+  heroLabel: { fontSize: 10, color: Colors.textSecondary, fontWeight: '600', textTransform: 'uppercase', textAlign: 'center' },
+
+  // Section cards
+  sectionCard:   { backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg, marginBottom: Spacing.lg, ...Shadow.sm },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.md, paddingBottom: Spacing.sm, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  sectionIcon:   { fontSize: 18 },
+  sectionTitle:  { fontSize: Typography.fontSizeMD, fontWeight: Typography.fontWeightBold, color: Colors.textPrimary },
+
+  statRow:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6 },
+  statLabel: { fontSize: Typography.fontSizeSM, color: Colors.textSecondary, flex: 1 },
+  statValue: { fontSize: Typography.fontSizeSM, color: Colors.textPrimary, textAlign: 'right' },
+  divider:   { height: 1, backgroundColor: Colors.border, marginVertical: Spacing.sm },
+
+  // Payment rows
+  paymentRow:  { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, gap: Spacing.sm },
+  paymentDot:  { width: 10, height: 10, borderRadius: 5 },
+  paymentType: { flex: 1, fontSize: Typography.fontSizeSM, color: Colors.textPrimary, fontWeight: '500' },
+  paymentAmt:  { fontSize: Typography.fontSizeSM, fontWeight: Typography.fontWeightBold },
+
+  // Master grid
+  masterGrid:      { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.sm },
+  masterChip:      { width: (W - Spacing.lg * 2 - Spacing.lg * 2 - Spacing.sm * 2) / 3, backgroundColor: Colors.background, borderRadius: Radius.md, padding: Spacing.sm, alignItems: 'center' },
+  masterChipIcon:  { fontSize: 20, marginBottom: 4 },
+  masterChipValue: { fontSize: Typography.fontSizeMD, fontWeight: '800', color: Colors.textPrimary },
+  masterChipLabel: { fontSize: 9, color: Colors.textSecondary, fontWeight: '600', textTransform: 'uppercase', textAlign: 'center', marginTop: 2 },
+
+  // Pages tab
+  pagesTitle: { fontSize: Typography.fontSizeXXL, fontWeight: '800', color: Colors.textPrimary, marginBottom: 4 },
+  pagesSub:   { fontSize: Typography.fontSizeSM, color: Colors.textSecondary, marginBottom: Spacing.xl },
+
+  moduleCard:     { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg, ...Shadow.md },
+  moduleIconWrap: { width: 48, height: 48, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', marginRight: Spacing.md },
+  moduleIcon:     { fontSize: 26 },
+  moduleTxt:      { flex: 1 },
+  moduleTitle:    { fontSize: Typography.fontSizeMD, fontWeight: Typography.fontWeightBold, color: Colors.textPrimary },
+  moduleSub:      { fontSize: Typography.fontSizeXS, color: Colors.textSecondary, marginTop: 2 },
+  moduleArrow:    { fontSize: 28, color: Colors.textSecondary },
+
+  // Date picker modal
+  dpBackdrop:  { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: Spacing.xl },
+  dpCard:      { backgroundColor: Colors.white, borderRadius: 20, padding: Spacing.xl, width: '100%', ...Shadow.lg },
+  dpTitle:     { fontSize: Typography.fontSizeLG, fontWeight: Typography.fontWeightBold, color: Colors.textPrimary, textAlign: 'center', marginBottom: Spacing.lg },
+  dpActions:   { flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.xl },
+  dpCancel:    { flex: 1, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, paddingVertical: Spacing.md, alignItems: 'center' },
+  dpCancelTxt: { color: Colors.textSecondary, fontWeight: Typography.fontWeightSemiBold },
+  dpConfirm:   { flex: 2, backgroundColor: Colors.primary, borderRadius: Radius.md, paddingVertical: Spacing.md, alignItems: 'center' },
+  dpConfirmTxt:{ color: Colors.white, fontWeight: Typography.fontWeightBold, fontSize: Typography.fontSizeMD },
+
+  dpSpinner:    { flexDirection: 'row', justifyContent: 'center', gap: Spacing.lg },
+  spinCol:      { alignItems: 'center', minWidth: 72 },
+  spinLabel:    { fontSize: Typography.fontSizeXS, color: Colors.textSecondary, marginBottom: Spacing.sm, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+  spinArrow:    { width: 48, height: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.background, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border },
+  spinArrowTxt: { fontSize: 16, color: Colors.primary, fontWeight: '700' },
+  spinValue:    { paddingVertical: Spacing.md, alignItems: 'center', minWidth: 72 },
+  spinValueTxt: { fontSize: Typography.fontSizeLG, fontWeight: '700', color: Colors.textPrimary },
 });
 
 export default HomeScreen;

@@ -1,5 +1,5 @@
 import { callApi } from '../apiClient';
-import { PRODUCT, SUB_PRODUCT, CASCADE } from '../endpoints';
+import { PRODUCT, SUB_PRODUCT, CASCADE, VENDOR } from '../endpoints';
 
 // ─── Types — field names match actual API JSON ─────────────────────────────────
 
@@ -28,6 +28,12 @@ export interface SizeOption {
   SIZENAME: string;
 }
 
+// /vendor/all → UPPERCASE fields
+export interface VendorOption {
+  VENDORCODE: number;
+  VENDORNAME: string;
+}
+
 // /filter/cascade → camelCase fields
 export interface CascadeItem {
   productCode:    number;
@@ -42,8 +48,16 @@ interface Paged<T> {
   totalPages:    number;
 }
 
-interface BrandApiResponse { data: BrandOption[] }
-interface SizeApiResponse  { data: { data: SizeOption[] } }
+interface BrandApiResponse  { data: BrandOption[] }
+interface SizeApiResponse   { data: { data: SizeOption[] } }
+
+interface VendorPageResponse {
+  content:       VendorOption[];
+  totalElements: number;
+  totalPages:    number;
+  page:          number;
+  size:          number;
+}
 
 interface CascadeResponse {
   data:          CascadeItem[];
@@ -122,4 +136,11 @@ export const fetchCascade = (search: string, page = 0, size = 500) =>
   callApi<never, CascadeResponse>({
     method: 'get',
     url:    CASCADE.FILTER(search, page, size),
+  });
+
+/** Fetch vendors with optional name search */
+export const fetchVendors = (vendorName?: string, page = 0, size = 200) =>
+  callApi<never, VendorPageResponse>({
+    method: 'get',
+    url:    VENDOR.ALL(page, size, vendorName),
   });

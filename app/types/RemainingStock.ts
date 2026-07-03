@@ -1,4 +1,5 @@
 export interface RemainingStockItem {
+  [key: string]: unknown;
   productCode:    string;
   productName:    string;
   subProductCode: string | null;
@@ -44,6 +45,7 @@ export interface RemainingStockParams {
   subProductCode?: string;
   sizeCode?:       string;
   brandCode?:      string;
+  vendorCode?:     string;
   groupBy?:        string;
 }
 

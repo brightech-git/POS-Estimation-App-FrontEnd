@@ -42,6 +42,19 @@ export const REMAINING_STOCK = {
   GET: '/remaining-stock',
 };
 
+export const VENDOR = {
+  ALL: (page = 0, size = 200, vendorName?: string) => {
+    let url = `/vendor/all?page=${page}&size=${size}`;
+    if (vendorName?.trim()) url += `&vendorName=${encodeURIComponent(vendorName.trim())}`;
+    return url;
+  },
+};
+
+export const DASHBOARD = {
+  GET: (fromDate: string, toDate: string) =>
+    `/dashboard?fromDate=${fromDate}&toDate=${toDate}`,
+};
+
 export const CASCADE = {
   // Searches across all product+subproduct combinations
   FILTER: (search: string, page = 0, size = 500) =>

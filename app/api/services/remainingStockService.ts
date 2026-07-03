@@ -13,6 +13,7 @@ export const fetchRemainingStock = async (
   if (params.subProductCode?.trim()) qp.subProductCode = params.subProductCode.trim();
   if (params.sizeCode?.trim())       qp.sizeCode       = params.sizeCode.trim();
   if (params.brandCode?.trim())      qp.brandCode      = params.brandCode.trim();
+  if (params.vendorCode?.trim())     qp.vendorCode     = params.vendorCode.trim();
   if (params.groupBy?.trim())        qp.groupBy        = params.groupBy.trim();
 
   const { data } = await axiosInstance.get<RemainingStockResponse>(
