@@ -13,10 +13,11 @@ export const FONTS = {
 };
 
 export const PRINTER_COMMANDS = {
-  INIT:        '\x1B\x40',
-  CUT:         '\x1D\x56\x00',
-  FEED_LINE:   '\x0A',
-  FEED_LINES:  (n: number) => `\x1B\x64${String.fromCharCode(n)}`,
+  INIT: '\x1B\x40',
+  LEFT_MARGIN: '\x1D\x4C\x02\x00', // 2 dots
+  CUT: '\x1D\x56\x00',
+  FEED_LINE: '\x0A',
+  FEED_LINES: (n: number) => `\x1B\x64${String.fromCharCode(n)}`,
 };
 
 // QR Code ESC/POS command

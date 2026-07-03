@@ -8,9 +8,10 @@ import { FONTS, PRINTER_COMMANDS, buildQRCode } from './printerCommands';
 const TCP_PORT = 9100; // default thermal printer port
 
 // ─── Layout constants (42-char / 80mm paper) ─────────────────────────────────
-const W = 42;                                     // total char width
+const W = 46;// total char width
 const SEP  = '-'.repeat(W) + '\n';                // single dash separator (D)
-const SEP2 = '='.repeat(W) + '\n';               // double separator (DD)
+const SEP2 = '='.repeat(W) + '\n'; 
+              // double separator (DD)
 
 const center = (text: string, width = W): string =>
   text.length >= width ? text : ' '.repeat(Math.floor((width - text.length) / 2)) + text;
@@ -88,8 +89,9 @@ export const buildReceiptContent = (params: {
   const customerName   = customerInfo?.PNAME?.trim() || '';
   const customerMobile = customerInfo?.MOBILE || '';
 
-  let c = '';
-  c += PRINTER_COMMANDS.INIT;
+let c = '';
+c += PRINTER_COMMANDS.INIT;
+c += PRINTER_COMMANDS.LEFT_MARGIN;
 
   // ── Company Text Header (Replacing Logo Block) ───────────────────
   c += FONTS.ALIGN_CENTER;
@@ -141,7 +143,13 @@ export const buildReceiptContent = (params: {
   c += SEP;
 
   // ── Items table header ────────────────────────────────────────────
-  const COL = { sno: 5, prod: 14, qty: 7, rate: 8, amt: 8 };
+const COL = {
+  sno: 5,
+  prod: 16,
+  qty: 7,
+  rate: 8,
+  amt: 10,
+};
   
   c += FONTS.BOLD_ON;
   c += 'S.No'.padEnd(COL.sno)
@@ -178,8 +186,17 @@ export const buildReceiptContent = (params: {
     return label + ' '.repeat(gap) + value + '\n';
   };
 
-  c += totRow('Total Amount', fmt(grossTotal));
-  c += SEP;
+c += totRow('Total Amount', fmt(grossTotal));
+
+if (discount > 0) {
+  c += totRow('Discount', `- ${fmt(discount)}`);
+}
+
+if (hasRoundOff) {
+  c += totRow('Round Off', fmt(roundedAmt - finalAmount));
+}
+
+c += SEP;
 
   // ── NET TOTAL (Large with Safe Currency Character) ───────────────
   c += FONTS.BOLD_HEIGHT;
