@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Dimensions,
   Modal,
   Pressable,
@@ -15,6 +16,7 @@ import {
   SafeAreaView,
   StatusBar,
 } from 'react-native';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 
 const WINDOW_H = Dimensions.get('window').height;
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -119,9 +121,12 @@ const toParams = (f: FilterState, tagNo: string) => ({
 // ── Screen ────────────────────────────────────────────────────────────
 const RemainingStockScreen: React.FC<Props> = ({ navigation }) => {
   const { data, loading, error, fetch, reset } = useRemainingStock();
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
 
   const [tagNo, setTagNo]             = useState('');
   const [tagNoError, setTagNoError]   = useState('');
+  const [showScanner, setShowScanner] = useState(false);
+  const [scanned,     setScanned]     = useState(false);
   const [appliedFilters, setAppliedFilters] = useState<FilterState>(makeInitialFilters);
   const [draftFilters,   setDraftFilters]   = useState<FilterState>(makeInitialFilters);
   const [filterModalVisible, setFilterModalVisible] = useState(false);
@@ -158,6 +163,27 @@ const RemainingStockScreen: React.FC<Props> = ({ navigation }) => {
     });
     return chips;
   }, [appliedFilters]);
+
+  const handleOpenScanner = async () => {
+    if (!cameraPermission?.granted) {
+      const result = await requestCameraPermission();
+      if (!result.granted) {
+        Alert.alert('Camera Permission', 'Camera access is required to scan barcodes.');
+        return;
+      }
+    }
+    setScanned(false);
+    setShowScanner(true);
+  };
+
+  const handleBarcodeScan = useCallback(({ data }: { data: string }) => {
+    if (scanned) return;
+    setScanned(true);
+    setShowScanner(false);
+    setTagNo(data);
+    setTagNoError('');
+    setTimeout(() => fetch(toParams(appliedFilters, data)), 100);
+  }, [scanned, appliedFilters, fetch]);
 
   const validateTagNo = useCallback((): boolean => {
     if (!tagNo.trim()) { setTagNoError('Tag number is required'); return false; }
@@ -261,6 +287,9 @@ const RemainingStockScreen: React.FC<Props> = ({ navigation }) => {
             </View>
 
             <View style={styles.tagRow}>
+              <TouchableOpacity style={styles.cameraBtn} onPress={handleOpenScanner} activeOpacity={0.8}>
+                <Text style={styles.cameraBtnIcon}>📷</Text>
+              </TouchableOpacity>
               <TextInput
                 style={[
                   styles.tagInput,
@@ -361,6 +390,32 @@ const RemainingStockScreen: React.FC<Props> = ({ navigation }) => {
         onReset={() => setDraftFilters(makeInitialFilters())}
         onClose={() => setFilterModalVisible(false)}
       />
+
+      {/* ── Barcode Scanner Modal ── */}
+      <Modal visible={showScanner} animationType="slide" onRequestClose={() => setShowScanner(false)} statusBarTranslucent>
+        <View style={styles.scannerRoot}>
+          <CameraView
+            style={styles.scannerCamera}
+            facing="back"
+            barcodeScannerSettings={{
+              barcodeTypes: ['qr', 'code128', 'code39', 'ean13', 'ean8', 'upc_a', 'upc_e', 'datamatrix', 'pdf417'],
+            }}
+            onBarcodeScanned={handleBarcodeScan}
+          />
+          <View style={styles.scannerOverlay} pointerEvents="none">
+            <View style={styles.scannerFrame}>
+              <View style={[styles.corner, styles.cornerTL]} />
+              <View style={[styles.corner, styles.cornerTR]} />
+              <View style={[styles.corner, styles.cornerBL]} />
+              <View style={[styles.corner, styles.cornerBR]} />
+            </View>
+            <Text style={styles.scannerHint}>Point camera at barcode or QR code</Text>
+          </View>
+          <TouchableOpacity style={styles.scannerClose} onPress={() => setShowScanner(false)} activeOpacity={0.85}>
+            <Text style={styles.scannerCloseTxt}>✕  Cancel</Text>
+          </TouchableOpacity>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -1058,6 +1113,36 @@ const styles = StyleSheet.create({
   requiredBadgeText: { fontSize: 10, fontWeight: Typography.fontWeightBold, color: Colors.error, textTransform: 'uppercase', letterSpacing: 0.5 },
 
   tagRow: { flexDirection: 'row', gap: Spacing.sm, alignItems: 'center' },
+  cameraBtn: {
+    width: 44, height: 44,
+    backgroundColor: Colors.primaryBg,
+    borderRadius: Radius.md,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraBtnIcon: { fontSize: 22 },
+  scannerRoot:   { flex: 1, backgroundColor: '#000' },
+  scannerCamera: { flex: 1 },
+  scannerOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  scannerFrame:  { width: 260, height: 260, position: 'relative' },
+  corner:        { position: 'absolute', width: 36, height: 36, borderColor: Colors.primary, borderWidth: 3 },
+  cornerTL: { top: 0, left: 0,     borderRightWidth: 0,  borderBottomWidth: 0, borderTopLeftRadius: 6 },
+  cornerTR: { top: 0, right: 0,    borderLeftWidth: 0,   borderBottomWidth: 0, borderTopRightRadius: 6 },
+  cornerBL: { bottom: 0, left: 0,  borderRightWidth: 0,  borderTopWidth: 0,    borderBottomLeftRadius: 6 },
+  cornerBR: { bottom: 0, right: 0, borderLeftWidth: 0,   borderTopWidth: 0,    borderBottomRightRadius: 6 },
+  scannerHint: {
+    marginTop: 24, color: '#fff', fontSize: Typography.fontSizeSM, textAlign: 'center',
+    backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: 16, paddingVertical: 6,
+    borderRadius: Radius.full, overflow: 'hidden',
+  },
+  scannerClose: {
+    position: 'absolute', bottom: 50, alignSelf: 'center',
+    backgroundColor: 'rgba(0,0,0,0.7)', paddingHorizontal: 32, paddingVertical: 14,
+    borderRadius: Radius.full, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)',
+  },
+  scannerCloseTxt: { color: '#fff', fontSize: Typography.fontSizeMD, fontWeight: Typography.fontWeightBold },
   tagInput: {
     flex: 1, borderWidth: 1.5, borderColor: Colors.border, borderRadius: Radius.md,
     paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm + 2,
