@@ -17,6 +17,7 @@ export const useDashboard = (): UseDashboardResult => {
   const fetch = useCallback(async (fromDate: string, toDate: string) => {
     setLoading(true);
     setError('');
+    setData(null);
     try {
       const res = await fetchDashboard(fromDate, toDate);
       setData(res);

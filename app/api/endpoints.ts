@@ -16,7 +16,9 @@ export const CONTROLS = {
 };
 
 export const ESTIMATE = {
-  BATCH: '/estimate/batch',         // POST → save estimate
+  BATCH:           '/estimate/batch',                          // POST → save estimate
+  DUPLICATE_PRINT: (estNo: number, estDate: string) =>
+    `/estimate/DuplicatePrint?estNo=${estNo}&estDate=${estDate}`, // GET → reprint data
 };
 
 export const CUSTOMER = {
@@ -67,6 +69,7 @@ export const PRODUCT = {
     if (search?.trim()) url += `&search=${encodeURIComponent(search.trim())}`;
     return url;
   },
+  LAST_BILLS: '/product/last-bills',  // GET → { EstLastBill, InvoiceLastBill, ... }
 };
 
 export const SUB_PRODUCT = {

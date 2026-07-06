@@ -20,6 +20,7 @@ import { Colors, Typography, Spacing, Radius, Shadow } from '../../components/co
 import { GstCalculator }                 from '../../utils/GstCalculator';
 import { useFetchControls, useTagLookup, useSaveEstimate } from '../../api/hooks/useEstimation';
 import { useEstimationPrint }            from '../../api/hooks/useEstimationPrint';
+import { useRePrint }                    from '../../api/hooks/useRePrint';
 import { useEmployeeService }            from '../../api/hooks/useEmployee';
 import { AsyncStorageHelper }            from '../../utils/AsyncStorageHelper';
 import type { EstimationItem }           from '../../types/estimation';
@@ -44,6 +45,7 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
   const { product, searching, error: lookupError, lookup, clearProduct } = useTagLookup(taxType);
   const { saving, saveError, savedEstNo, save, clearSaveError } = useSaveEstimate();
   const { executePrint, printing, activePrinter, refreshPrinter } = useEstimationPrint();
+  const { lastEstNo, fetching: dupFetching, loadLastEst, fetchParams: fetchDupParams } = useRePrint();
   const employeeService = useEmployeeService();
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
 
@@ -58,6 +60,7 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
   const [items,            setItems]            = useState<EstimationItem[]>([]);
   const [operCode,         setOperCode]         = useState('');
   const [showCustomerModal,setShowCustomerModal]= useState(false);
+  const [dupInput,         setDupInput]         = useState('');
 
   // ── Print params snapshot (captured before form is reset) ─────────
   const printParamsRef = useRef<{
@@ -77,13 +80,14 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
     });
   }, []);
 
-  // Refresh printer when screen comes into focus (in case user just configured one)
+  // Refresh printer + last est no when screen comes into focus
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
       refreshPrinter();
+      loadLastEst();
     });
     return unsubscribe;
-  }, [navigation, refreshPrinter]);
+  }, [navigation, refreshPrinter, loadLastEst]);
 
   // When tag lookup returns product — focus QTY
   useEffect(() => {
@@ -326,6 +330,13 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
     if (estNo) resetForm();
   };
 
+  // ── Duplicate / re-print ──────────────────────────────────────────
+  const handleDupPrint = useCallback(async (forceEstNo?: number) => {
+    const no = forceEstNo ?? parseInt(dupInput, 10);
+    const params = await fetchDupParams(no);
+    if (params) await executePrint(params);
+  }, [dupInput, fetchDupParams, executePrint]);
+
   // ── Totals ────────────────────────────────────────────────────────
   const totals = GstCalculator.calculateTotals(items);
 
@@ -358,6 +369,42 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
           {printing && <ActivityIndicator size="small" color={Colors.white} style={{ marginLeft: 8 }} />}
         </View>
       )}
+
+      {/* Duplicate print bar */}
+      <View style={styles.dupBar}>
+        {lastEstNo != null && (
+          <TouchableOpacity
+            style={[styles.dupLastBtn, (dupFetching || printing) && { opacity: 0.6 }]}
+            onPress={() => handleDupPrint(lastEstNo)}
+            disabled={dupFetching || printing}
+          >
+            {dupFetching
+              ? <ActivityIndicator size="small" color={Colors.white} />
+              : <Text style={styles.dupLastBtnText}>D  {lastEstNo}</Text>
+            }
+          </TouchableOpacity>
+        )}
+        <TextInput
+          style={styles.dupInput}
+          placeholder="Est No"
+          placeholderTextColor={Colors.textDisabled}
+          value={dupInput}
+          onChangeText={setDupInput}
+          keyboardType="number-pad"
+          returnKeyType="done"
+          onSubmitEditing={() => handleDupPrint()}
+        />
+        <TouchableOpacity
+          style={[styles.dupPrintBtn, (dupFetching || printing) && { opacity: 0.6 }]}
+          onPress={() => handleDupPrint()}
+          disabled={dupFetching || printing}
+        >
+          {dupFetching
+            ? <ActivityIndicator size="small" color={Colors.white} />
+            : <Text style={styles.dupPrintBtnText}>🖨 Dup Print</Text>
+          }
+        </TouchableOpacity>
+      </View>
 
       <ScrollView
         style={styles.scroll}
@@ -651,6 +698,58 @@ const styles = StyleSheet.create({
   },
   printerDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.white, marginRight: 6 },
   printerBarText: { fontSize: Typography.fontSizeXS, color: Colors.white, flex: 1 },
+
+  // Duplicate print bar
+  dupBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.white,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    gap: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  dupLastBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+    minWidth: 72,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dupLastBtnText: {
+    color: Colors.white,
+    fontWeight: Typography.fontWeightBold,
+    fontSize: Typography.fontSizeSM,
+  },
+  dupInput: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    fontSize: Typography.fontSizeSM,
+    color: Colors.textPrimary,
+    backgroundColor: Colors.white,
+    minHeight: 38,
+  },
+  dupPrintBtn: {
+    backgroundColor: Colors.info,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+    minWidth: 90,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dupPrintBtnText: {
+    color: Colors.white,
+    fontWeight: Typography.fontWeightBold,
+    fontSize: Typography.fontSizeSM,
+  },
 
   card: {
     backgroundColor: Colors.white,

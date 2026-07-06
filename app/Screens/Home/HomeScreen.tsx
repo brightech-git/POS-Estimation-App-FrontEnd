@@ -39,8 +39,8 @@ const isoFromParts = (y: number, m: number, d: number) =>
 const daysInMonth = (y: number, m: number) => new Date(y, m, 0).getDate();
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-const fmt = (n: number | null | undefined, dec = 2) =>
-  (n ?? 0).toLocaleString('en-IN', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+const fmt = (n: number | null | undefined, dec = 2, apiError = false): string =>
+  apiError || n === null ? 'N/A' : (n ?? 0).toLocaleString('en-IN', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 
 const W = Dimensions.get('window').width;
 
@@ -94,10 +94,13 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   // Derived
-  const totalSales     = data ? sumByType(data.salesCollection, 'Sales Amount')        : 0;
-  const totalReturn    = data ? sumByType(data.salesCollection, 'Sales Return Amount') : 0;
-  const totalCancel    = data ? sumByType(data.salesCollection, 'Cancel Amount')       : 0;
-  const netSales       = totalSales - totalReturn - totalCancel;
+  const apiError       = !!error && !data;
+  const totalSales     = data ? sumByType(data.salesCollection, 'Sales Amount')        : null;
+  const totalReturn    = data ? sumByType(data.salesCollection, 'Sales Return Amount') : null;
+  const totalCancel    = data ? sumByType(data.salesCollection, 'Cancel Amount')       : null;
+  const netSales       = (totalSales !== null && totalReturn !== null && totalCancel !== null)
+    ? totalSales - totalReturn - totalCancel
+    : null;
   const paymentSummary = data ? getPaymentSummary(data.salesCollection)                : [];
 
   return (
@@ -159,18 +162,18 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
               <>
                 {/* Hero cards */}
                 <View style={s.heroRow}>
-                  <HeroCard icon="🧾" label="Total Bills"  value={String(data.billCount)}                               color={Colors.primary} />
+                  <HeroCard icon="🧾" label="Total Bills"  value={data.billCount ?? 0}                               color={Colors.primary} />
                   <HeroCard icon="👥" label="Customers"    value={fmt(data.masterSummary.uniqueCustomers, 0)}            color="#6A1B9A" />
                   <HeroCard icon="🏷️" label="Tagged Pcs"  value={fmt(data.masterSummary.taggedPieces, 0)}              color="#2E7D32" />
                 </View>
 
                 {/* Sales Overview */}
                 <SectionCard title="Sales Overview" icon="📊">
-                  <StatRow label="Gross Sales"   value={`₹ ${fmt(totalSales)}`}  valueColor={Colors.primary} bold />
-                  <StatRow label="Sales Return"  value={`₹ ${fmt(totalReturn)}`} valueColor={Colors.error} />
-                  <StatRow label="Cancel Amount" value={`₹ ${fmt(totalCancel)}`} valueColor={Colors.warning} />
+                  <StatRow label="Gross Sales"   value={totalSales  !== null ? `₹ ${fmt(totalSales)}`  : 'N/A'} valueColor={Colors.primary} bold />
+                  <StatRow label="Sales Return"  value={totalReturn !== null ? `₹ ${fmt(totalReturn)}` : 'N/A'} valueColor={Colors.error} />
+                  <StatRow label="Cancel Amount" value={totalCancel !== null ? `₹ ${fmt(totalCancel)}` : 'N/A'} valueColor={Colors.warning} />
                   <View style={s.divider} />
-                  <StatRow label="Net Sales"     value={`₹ ${fmt(netSales)}`}    valueColor={Colors.success} bold />
+                  <StatRow label="Net Sales"     value={netSales    !== null ? `₹ ${fmt(netSales)}`    : 'N/A'} valueColor={Colors.success} bold />
                 </SectionCard>
 
                 {/* Estimates */}
@@ -292,7 +295,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
-const HeroCard = ({ icon, label, value, color }: { icon: string; label: string; value: string; color: string }) => (
+const HeroCard = ({ icon, label, value, color }: { icon: string; label: string; value: string | number; color: string }) => (
   <View style={[s.heroCard, { borderTopColor: color }]}>
     <Text style={s.heroIcon}>{icon}</Text>
     <Text style={[s.heroValue, { color }]}>{value}</Text>
@@ -319,10 +322,10 @@ const StatRow = ({ label, value, valueColor, bold }: { label: string; value: str
   </View>
 );
 
-const MasterChip = ({ icon, label, value }: { icon: string; label: string; value: number }) => (
+const MasterChip = ({ icon, label, value }: { icon: string; label: string; value: number | null | undefined }) => (
   <View style={s.masterChip}>
     <Text style={s.masterChipIcon}>{icon}</Text>
-    <Text style={s.masterChipValue}>{(value ?? 0).toLocaleString('en-IN')}</Text>
+    <Text style={s.masterChipValue}>{value == null ? 'N/A' : value.toLocaleString('en-IN')}</Text>
     <Text style={s.masterChipLabel}>{label}</Text>
   </View>
 );
