@@ -21,6 +21,10 @@ import { GstCalculator }                 from '../../utils/GstCalculator';
 import { useFetchControls, useTagLookup, useSaveEstimate } from '../../api/hooks/useEstimation';
 import { useEstimationPrint }            from '../../api/hooks/useEstimationPrint';
 import { useRePrint }                    from '../../api/hooks/useRePrint';
+import {
+  ImageBitmapProcessor,
+  type ImageBitmapProcessorHandle,
+}                                        from '../../utils/ImageBitmapProcessor';
 import { useEmployeeService }            from '../../api/hooks/useEmployee';
 import { AsyncStorageHelper }            from '../../utils/AsyncStorageHelper';
 import type { EstimationItem }           from '../../types/estimation';
@@ -44,7 +48,8 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
   const { taxType, fetchControls } = useFetchControls();
   const { product, searching, error: lookupError, lookup, clearProduct } = useTagLookup(taxType);
   const { saving, saveError, savedEstNo, save, clearSaveError } = useSaveEstimate();
-  const { executePrint, printing, activePrinter, refreshPrinter } = useEstimationPrint();
+  const processorRef = useRef<ImageBitmapProcessorHandle>(null);
+  const { executePrint, printing, activePrinter, refreshPrinter } = useEstimationPrint(processorRef);
   const { lastEstNo, fetching: dupFetching, loadLastEst, fetchParams: fetchDupParams } = useRePrint();
   const employeeService = useEmployeeService();
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -613,6 +618,9 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
         onSkip={handleCustomerSkip}
         onClose={() => setShowCustomerModal(false)}
       />
+
+      {/* ── Hidden image processor (WebView canvas → ESC/POS raster) ── */}
+      <ImageBitmapProcessor ref={processorRef} />
 
       {/* ── Barcode Scanner Modal ── */}
       <Modal

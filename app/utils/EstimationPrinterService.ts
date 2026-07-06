@@ -238,6 +238,80 @@ c += SEP;
   return c;
 };
 
+// ─── Build full ESC/POS Buffer for raster image printing ─────────────────────
+//
+// Layout sent to printer:
+//   ESC @                              – initialise
+//   GS L 0 0                           – left margin = 0
+//   GS v 0 0 xL xH yL yH <imageData>  – raster bit image
+//   <QR code ESC/POS commands>
+//   ESC d 4 / GS V 0                   – feed + cut
+//
+export const buildFullPrintCommand = (
+  imageData:   Uint8Array,
+  widthBytes:  number,
+  heightLines: number,
+  estNo:       string,
+): Buffer => {
+  const init       = Buffer.from([0x1B, 0x40]);                       // ESC @
+  const leftMargin = Buffer.from([0x1D, 0x4C, 0x00, 0x00]);          // GS L 0 0
+
+  const xL = widthBytes  & 0xFF;
+  const xH = (widthBytes  >> 8) & 0xFF;
+  const yL = heightLines & 0xFF;
+  const yH = (heightLines >> 8) & 0xFF;
+  const rasterHeader = Buffer.from([0x1D, 0x76, 0x30, 0x00, xL, xH, yL, yH]);
+  const imageBuffer  = Buffer.from(imageData);                        // raw binary
+
+  const qr      = _buildQRCodeBuffer(estNo);
+  const feedCut = Buffer.from([0x1B, 0x64, 0x04, 0x1D, 0x56, 0x00]); // feed 4 + full cut
+
+  return Buffer.concat([init, leftMargin, rasterHeader, imageBuffer, qr, feedCut]);
+};
+
+// Internal: ESC/POS QR-code command sequence as binary-safe Buffer
+const _buildQRCodeBuffer = (data: string): Buffer => {
+  const str = String(data);
+  const len = str.length + 3;
+  const pL  = len & 0xFF;
+  const pH  = (len >> 8) & 0xFF;
+  return Buffer.concat([
+    Buffer.from([0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00]), // model
+    Buffer.from([0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x05]),        // size 5
+    Buffer.from([0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x49]),        // error correction
+    Buffer.from([0x1D, 0x28, 0x6B, pL,   pH,   0x31, 0x50, 0x30]),        // store header
+    Buffer.from(str, 'utf8'),                                               // QR data
+    Buffer.from([0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30]),        // print
+  ]);
+};
+
+// ─── Send a raw Buffer to the thermal printer via TCP ────────────────────────
+// Used for raster/image printing where bytes must NOT be re-encoded.
+export const printEscPosBuffer = (printer: Printer, data: Buffer): Promise<void> =>
+  new Promise((resolve, reject) => {
+    let settled = false;
+    const ok  = () => { if (!settled) { settled = true; clearTimeout(guard); resolve(); } };
+    const err = (e: Error) => { if (!settled) { settled = true; clearTimeout(guard); reject(e); } };
+
+    const client = TcpSocket.createConnection(
+      { host: printer.printerName, port: TCP_PORT, reuseAddress: true },
+      () => {
+        client.write(data, undefined, writeErr => {
+          if (writeErr) { try { client.destroy(); } catch (_) {} err(writeErr); return; }
+          setTimeout(() => { try { client.destroy(); } catch (_) {} ok(); }, 1200);
+        });
+      },
+    );
+    client.setTimeout(10000);
+    client.on('error',   e  => { try { client.destroy(); } catch (_) {} err(e); });
+    client.on('timeout', () => { try { client.destroy(); } catch (_) {} err(new Error('Print connection timed out')); });
+
+    const guard = setTimeout(() => {
+      try { client.destroy(); } catch (_) {}
+      err(new Error('Print timed out — check printer power and network'));
+    }, 15000);
+  });
+
 // ─── Send to thermal printer via TCP ─────────────────────────────────────────
 export const printEstimation = (printer: Printer, content: string): Promise<void> =>
   new Promise((resolve, reject) => {

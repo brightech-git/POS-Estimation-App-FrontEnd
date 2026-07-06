@@ -1,24 +1,48 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Alert } from 'react-native';
-import { AsyncStorageHelper } from '../../utils/AsyncStorageHelper';
-import type { Printer } from './usePrinter';
-import { usePrinterService } from './usePrinter';
+import type { RefObject }                            from 'react';
+import { Alert }                                     from 'react-native';
+import { AsyncStorageHelper }                        from '../../utils/AsyncStorageHelper';
+import type { Printer }                              from './usePrinter';
+import { usePrinterService }                         from './usePrinter';
 import {
   checkPrinterConnection,
   buildReceiptContent,
   printEstimation,
+  buildFullPrintCommand,
+  printEscPosBuffer,
 } from '../../utils/EstimationPrinterService';
-import type { EstimationItem } from '../../types/estimation';
-import type { CustomerInfo } from '../../types/customer';
+import type { ImageBitmapProcessorHandle }           from '../../utils/ImageBitmapProcessor';
+import type { EstimationItem }                       from '../../types/estimation';
+import type { CustomerInfo }                         from '../../types/customer';
 
-export const useEstimationPrint = () => {
+// ─── Print params ─────────────────────────────────────────────────────────────
+
+export interface PrintParams {
+  estNo:        string;
+  billDate:     string;
+  billTime:     string;
+  items:        EstimationItem[];
+  customerInfo?: CustomerInfo | null;
+  salesman?:    string;
+}
+
+// ─── Hook ─────────────────────────────────────────────────────────────────────
+/**
+ * @param processorRef  Optional ref to an <ImageBitmapProcessor> component.
+ *                      When provided the hook renders the receipt as a canvas
+ *                      image and sends ESC/POS raster bytes over TCP.
+ *                      When omitted it falls back to the legacy text-based path.
+ */
+export const useEstimationPrint = (
+  processorRef?: RefObject<ImageBitmapProcessorHandle>,
+) => {
   const [activePrinter,  setActivePrinter]  = useState<Printer | null>(null);
   const [printing,       setPrinting]       = useState(false);
   const [loadingPrinter, setLoadingPrinter] = useState(true);
   const isMounted      = useRef(true);
   const printerService = usePrinterService();
 
-  // ── Load active printer for logged-in operator ────────────────────
+  // ── Load active printer ──────────────────────────────────────────
   const loadActivePrinter = useCallback(async () => {
     try {
       setLoadingPrinter(true);
@@ -28,7 +52,6 @@ export const useEstimationPrint = () => {
       const printers = await printerService.getPrintersByOperCode(operCode);
       if (!isMounted.current) return;
 
-      // active is "Y" | "N" from backend
       const active = printers.find(p => p.active === 'Y') ?? null;
       setActivePrinter(active);
     } catch (e) {
@@ -44,15 +67,34 @@ export const useEstimationPrint = () => {
     return () => { isMounted.current = false; };
   }, []);
 
-  // ── Execute print ─────────────────────────────────────────────────
-  const executePrint = useCallback(async (params: {
-    estNo: string;
-    billDate: string;
-    billTime: string;
-    items: EstimationItem[];
-    customerInfo?: CustomerInfo | null;
-    salesman?: string;
-  }) => {
+  // ── Core send (shared by normal + retry paths) ───────────────────
+  const doPrint = useCallback(async (params: PrintParams, printer: Printer) => {
+    if (processorRef?.current) {
+      // ── Image-based path (canvas → 1-bit → ESC/POS raster) ──────
+      const result = await processorRef.current.process(
+        {
+          estNo:        params.estNo,
+          billDate:     params.billDate,
+          billTime:     params.billTime,
+          items:        params.items,
+          customerInfo: params.customerInfo ?? null,
+          salesman:     params.salesman     ?? '',
+        },
+        576, // 80 mm @ 203 DPI
+      );
+      const cmd = buildFullPrintCommand(
+        result.data, result.widthBytes, result.heightLines, params.estNo,
+      );
+      await printEscPosBuffer(printer, cmd);
+    } else {
+      // ── Legacy ESC/POS text fallback ─────────────────────────────
+      const content = buildReceiptContent(params);
+      await printEstimation(printer, content);
+    }
+  }, [processorRef]);
+
+  // ── Execute print (entry point for screens) ──────────────────────
+  const executePrint = useCallback(async (params: PrintParams) => {
     if (printing) return;
 
     if (!activePrinter) {
@@ -69,7 +111,9 @@ export const useEstimationPrint = () => {
       if (!status.connected) {
         Alert.alert(
           'Printer Offline',
-          `Cannot reach "${activePrinter.printerName}" on port 9100.\n\n${status.error ?? 'Network unreachable'}\n\nCheck: printer is ON, on Wi-Fi, and IP is correct.`,
+          `Cannot reach "${activePrinter.printerName}" on port 9100.\n\n` +
+          `${status.error ?? 'Network unreachable'}\n\n` +
+          'Check: printer is ON, on Wi-Fi, and IP is correct.',
           [
             { text: 'Cancel', style: 'cancel' },
             {
@@ -83,8 +127,7 @@ export const useEstimationPrint = () => {
                     Alert.alert('Still Offline', retry.error ?? 'Cannot connect');
                     return;
                   }
-                  const retryContent = buildReceiptContent(params);
-                  await printEstimation(activePrinter, retryContent);
+                  await doPrint(params, activePrinter);
                 } catch (e2: any) {
                   Alert.alert('Print Error', e2?.message ?? 'Failed to print');
                 } finally {
@@ -96,14 +139,14 @@ export const useEstimationPrint = () => {
         );
         return;
       }
-      const content = buildReceiptContent(params);
-      await printEstimation(activePrinter, content);
+
+      await doPrint(params, activePrinter);
     } catch (e: any) {
       Alert.alert('Print Error', e?.message ?? 'Failed to print');
     } finally {
       if (isMounted.current) setPrinting(false);
     }
-  }, [activePrinter, printing]);
+  }, [activePrinter, printing, doPrint]);
 
   return {
     activePrinter,
