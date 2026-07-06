@@ -34,7 +34,7 @@ export interface PrintParams {
  *                      When omitted it falls back to the legacy text-based path.
  */
 export const useEstimationPrint = (
-  processorRef?: RefObject<ImageBitmapProcessorHandle>,
+  processorRef?: RefObject<ImageBitmapProcessorHandle | null>,
 ) => {
   const [activePrinter,  setActivePrinter]  = useState<Printer | null>(null);
   const [printing,       setPrinting]       = useState(false);

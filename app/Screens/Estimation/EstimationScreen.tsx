@@ -31,6 +31,7 @@ import type { EstimationItem }           from '../../types/estimation';
 import type { CustomerInfo }             from '../../types/customer';
 import type { RootStackParamList }       from '../../Navigations/AppNavigator';
 import CustomerModal                     from '../../components/Estimation/CustomerModal';
+import { fetchDiscountByProduct, resolveDiscount } from '../../api/services/discountService';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Estimation'>;
 
@@ -94,14 +95,30 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
     return unsubscribe;
   }, [navigation, refreshPrinter, loadLastEst]);
 
-  // When tag lookup returns product — focus QTY
+  // When tag lookup returns product — set qty, fetch discount, focus appropriately
   useEffect(() => {
-    if (product) {
-      if (product.weight && product.weight > 0) {
-        setQty(String(product.weight));
-      } else {
-        setQty('1');
-      }
+    if (!product) return;
+
+    // Reset both fields immediately so stale values never show
+    setQty(product.weight && product.weight > 0 ? String(product.weight) : '1');
+    setDiscPer('');
+
+    const productCode = product.productCode;
+    if (productCode) {
+      fetchDiscountByProduct(productCode)
+        .then(res => {
+          const discounts = res?.discounts ?? (res as any)?.data?.discounts ?? [];
+          const discPct = resolveDiscount(discounts);
+          if (discPct > 0) {
+            setDiscPer(String(discPct));
+            toast.show({ message: `Discount ${discPct}% applied`, type: 'info' });
+            setTimeout(() => salesmanRef.current?.focus(), 150);
+          } else {
+            setTimeout(() => qtyRef.current?.focus(), 100);
+          }
+        })
+        .catch(() => setTimeout(() => qtyRef.current?.focus(), 100));
+    } else {
       setTimeout(() => qtyRef.current?.focus(), 100);
     }
   }, [product]);
@@ -340,7 +357,7 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
   const handleDupPrint = useCallback(async (forceEstNo?: number) => {
     const no = forceEstNo ?? parseInt(dupInput, 10);
     const params = await fetchDupParams(no);
-    if (params) await executePrint(params);
+    if (params) await executePrint(params as any);
   }, [dupInput, fetchDupParams, executePrint]);
 
   // ── Totals ────────────────────────────────────────────────────────
@@ -371,7 +388,7 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
       {activePrinter && (
         <View style={styles.printerBar}>
           <View style={styles.printerDot} />
-          <Text style={styles.printerBarText}>{activePrinter.printerName} · Port 9100</Text>
+          <Text style={styles.printerBarText}>{activePrinter.name} · Port 9100</Text>
           {printing && <ActivityIndicator size="small" color={Colors.white} style={{ marginLeft: 8 }} />}
         </View>
       )}
@@ -545,7 +562,7 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
               <View>
                 {/* Header row */}
                 <View style={[styles.tableRow, styles.tableHeader]}>
-                  {['#','Product','Tag','Rate','Qty','UOM','Gross','Disc%','Disc₹','Taxable','GST','Total','Del']
+                  {['Del','#','Product','Tag','Rate','Qty','UOM','Gross','Disc%','Disc₹','Taxable','GST','Total']
                     .map(h => <Text key={h} style={[styles.th, colStyle(h)]}>{h}</Text>)}
                 </View>
 
@@ -554,6 +571,9 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
                   const gross = item.weight > 0 ? item.weight * item.rate : item.qty * item.rate;
                   return (
                     <View key={idx} style={[styles.tableRow, idx % 2 === 0 ? styles.rowEven : styles.rowOdd]}>
+                      <TouchableOpacity style={[styles.td, colStyle('Del')]} onPress={() => handleDelete(idx)}>
+                        <Text style={styles.deleteBtn}>✕</Text>
+                      </TouchableOpacity>
                       <Text style={[styles.td, colStyle('#')]}>{item.sno}</Text>
                       <Text style={[styles.td, colStyle('Product')]} numberOfLines={1}>
                         {item.productName.split(' - ')[0]}
@@ -568,9 +588,7 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
                       <Text style={[styles.td, colStyle('Taxable')]}>{fmt(item.amount)}</Text>
                       <Text style={[styles.td, colStyle('GST'), { color: Colors.info }]}>{fmt(item.gst)}</Text>
                       <Text style={[styles.td, colStyle('Total'), { color: Colors.success, fontWeight: '700' }]}>{fmt(item.total)}</Text>
-                      <TouchableOpacity style={[styles.td, colStyle('Del')]} onPress={() => handleDelete(idx)}>
-                        <Text style={styles.deleteBtn}>✕</Text>
-                      </TouchableOpacity>
+                      
                     </View>
                   );
                 })}
@@ -824,7 +842,7 @@ const styles = StyleSheet.create({
   scannerRoot:   { flex: 1, backgroundColor: '#000' },
   scannerCamera: { flex: 1 },
   scannerOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },

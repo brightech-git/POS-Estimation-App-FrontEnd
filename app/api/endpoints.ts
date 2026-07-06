@@ -103,6 +103,10 @@ export const SIZE = {
   },
 };
 
+export const DISCOUNT = {
+  SEARCH: (productCode: number) => `/discount/search?productCodes=${productCode}`,
+};
+
 export const PRINTER = {
   ALL:       '/printer-config',
   ACTIVE:    '/printer-config/active',
