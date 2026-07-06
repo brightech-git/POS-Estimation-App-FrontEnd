@@ -92,6 +92,8 @@ function buildHtml(params: ReceiptPrintParams, W: number): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- html2canvas: renders DOM → canvas without a headless browser -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<!-- qrcode.js: draws QR directly to canvas — no CORS issues -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
 *  { margin:0; padding:0; box-sizing:border-box; }
 body {
@@ -413,17 +415,6 @@ document.getElementById('count-row').innerHTML =
   '<span><b>Items :</b> ' + P.items.length + '</span>' +
   '<span><b>Total Qty :</b> ' + totalQty + '</span>';
 
-/* ── QR Code (native ESC/POS command handles actual QR on printer;   ── */
-/* ── here we render a small visual QR using Google Charts API)       ── */
-var qrSize = ${Math.round(F * 4.7)};
-var qrUrl = 'https://chart.googleapis.com/chart?cht=qr&chs=' + qrSize + 'x' + qrSize + '&chl=' + encodeURIComponent(P.estNo) + '&choe=UTF-8';
-var qrImg = new Image();
-qrImg.crossOrigin = 'anonymous';
-qrImg.width  = qrSize;
-qrImg.height = qrSize;
-document.getElementById('qr-wrap').innerHTML = '';
-document.getElementById('qr-wrap').appendChild(qrImg);
-
 /* ── Salesman ─────────────────────────────────────────────────────── */
 if (P.salesman) {
   document.getElementById('salesman-wrap').innerHTML =
@@ -431,7 +422,6 @@ if (P.salesman) {
 }
 
 /* ══ Capture receipt to 1-bit via html2canvas ════════════════════════ */
-/* Wait for QR image + fonts before capturing */
 function doCapture() {
   var receipt = document.getElementById('receipt');
   html2canvas(receipt, {
@@ -486,10 +476,24 @@ function doCapture() {
 } // doCapture
 
 document.fonts.ready.then(function() {
-  // Set QR src AFTER fonts ready — then wait for QR image to load before capture
-  qrImg.onload  = function() { doCapture(); };
-  qrImg.onerror = function() { doCapture(); }; // still capture even if QR fails
-  qrImg.src = qrUrl;
+  // Render QR directly to canvas via QRCode.js — no network, no CORS
+  try {
+    var qrSize = ${Math.round(F * 4.7)};
+    var qrWrap = document.getElementById('qr-wrap');
+    qrWrap.innerHTML = '';
+    new QRCode(qrWrap, {
+      text:         P.estNo,
+      width:        qrSize,
+      height:       qrSize,
+      colorDark:    '#000000',
+      colorLight:   '#ffffff',
+      correctLevel: QRCode.CorrectLevel.M,
+    });
+  } catch(qrErr) {
+    console.warn('QR generation failed:', qrErr);
+  }
+  // Small delay to let QRCode.js finish drawing to its canvas
+  setTimeout(function() { doCapture(); }, 100);
 });
 
 } catch(e) {

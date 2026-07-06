@@ -242,15 +242,17 @@ c += SEP;
 // Layout sent to printer:
 //   ESC @                              – initialise
 //   GS L 0 0                           – left margin = 0
-//   GS v 0 0 xL xH yL yH <imageData>  – raster bit image
-//   <QR code ESC/POS commands>
+//   GS v 0 0 xL xH yL yH <imageData>  – raster bit image (QR already inside)
 //   ESC d 4 / GS V 0                   – feed + cut
+//
+// NOTE: QR is rendered inside the raster image by html2canvas.
+//       No separate ESC/POS QR command is appended — that would place it last.
 //
 export const buildFullPrintCommand = (
   imageData:   Uint8Array,
   widthBytes:  number,
   heightLines: number,
-  estNo:       string,
+  _estNo:      string,   // kept for API compatibility, no longer used here
 ): Buffer => {
   const init       = Buffer.from([0x1B, 0x40]);                       // ESC @
   const leftMargin = Buffer.from([0x1D, 0x4C, 0x00, 0x00]);          // GS L 0 0
@@ -260,12 +262,11 @@ export const buildFullPrintCommand = (
   const yL = heightLines & 0xFF;
   const yH = (heightLines >> 8) & 0xFF;
   const rasterHeader = Buffer.from([0x1D, 0x76, 0x30, 0x00, xL, xH, yL, yH]);
-  const imageBuffer  = Buffer.from(imageData);                        // raw binary
+  const imageBuffer  = Buffer.from(imageData);
 
-  const qr      = _buildQRCodeBuffer(estNo);
   const feedCut = Buffer.from([0x1B, 0x64, 0x04, 0x1D, 0x56, 0x00]); // feed 4 + full cut
 
-  return Buffer.concat([init, leftMargin, rasterHeader, imageBuffer, qr, feedCut]);
+  return Buffer.concat([init, leftMargin, rasterHeader, imageBuffer, feedCut]);
 };
 
 // Internal: ESC/POS QR-code command sequence as binary-safe Buffer
