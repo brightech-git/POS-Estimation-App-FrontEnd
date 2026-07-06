@@ -112,10 +112,8 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
           if (discPct > 0) {
             setDiscPer(String(discPct));
             toast.show({ message: `Discount ${discPct}% applied`, type: 'info' });
-            setTimeout(() => salesmanRef.current?.focus(), 150);
-          } else {
-            setTimeout(() => qtyRef.current?.focus(), 100);
           }
+          setTimeout(() => qtyRef.current?.focus(), 150);
         })
         .catch(() => setTimeout(() => qtyRef.current?.focus(), 100));
     } else {
@@ -508,14 +506,14 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
                 onChangeText={handleQtyChange}
                 keyboardType="decimal-pad"
                 returnKeyType="next"
-                onSubmitEditing={() => discRef.current?.focus()}
+                onSubmitEditing={() => (discPer && parseFloat(discPer) > 0 ? salesmanRef : discRef).current?.focus()}
               />
             </View>
             <View style={styles.col}>
               <Text style={styles.fieldLabel}>Disc %</Text>
               <TextInput
                 ref={discRef}
-                style={styles.input}
+                style={[styles.input, !!discPer && parseFloat(discPer) > 0 && styles.inputDisabled]}
                 value={discPer}
                 onChangeText={setDiscPer}
                 placeholder="0"
@@ -523,6 +521,7 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
                 keyboardType="decimal-pad"
                 returnKeyType="next"
                 selectTextOnFocus
+                editable={!(!!discPer && parseFloat(discPer) > 0)}
                 onSubmitEditing={() => salesmanRef.current?.focus()}
               />
             </View>
@@ -802,6 +801,7 @@ const styles = StyleSheet.create({
   },
   maxHint:    { color: Colors.textSecondary, fontWeight: Typography.fontWeightNormal, fontSize: Typography.fontSizeXS },
   inputError: { borderColor: Colors.error },
+  inputDisabled: { backgroundColor: Colors.tableRowEven, color: Colors.textSecondary },
   tagRow:     { flexDirection: 'row', gap: Spacing.sm },
   tagInput:   { flex: 1 },
   input: {
