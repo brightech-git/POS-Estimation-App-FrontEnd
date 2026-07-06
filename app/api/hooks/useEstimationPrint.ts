@@ -46,14 +46,13 @@ export const useEstimationPrint = (
   const loadActivePrinter = useCallback(async () => {
     try {
       setLoadingPrinter(true);
-      const operCode = await AsyncStorageHelper.getOperCode();
-      if (!operCode) { setLoadingPrinter(false); return; }
 
-      const printers = await printerService.getPrintersByOperCode(operCode);
-      if (!isMounted.current) return;
-
-      const active = printers.find(p => p.active === 'Y') ?? null;
-      setActivePrinter(active);
+      const all = await printerService.getAllPrinters();
+      console.log('[useEstimationPrint] getAllPrinters raw:', JSON.stringify(all));
+      console.log('[useEstimationPrint] isArray:', Array.isArray(all), 'type:', typeof all);
+      const active = Array.isArray(all) ? (all.find(p => p.active === true) ?? null) : null;
+      console.log('[useEstimationPrint] activePrinter:', JSON.stringify(active));
+      if (isMounted.current) setActivePrinter(active);
     } catch (e) {
       console.warn('[useEstimationPrint] loadActivePrinter error:', e);
     } finally {
@@ -111,7 +110,7 @@ export const useEstimationPrint = (
       if (!status.connected) {
         Alert.alert(
           'Printer Offline',
-          `Cannot reach "${activePrinter.printerName}" on port 9100.\n\n` +
+          `Cannot reach "${activePrinter.name}" (${activePrinter.ipAddress}) on port ${activePrinter.port}.\n\n` +
           `${status.error ?? 'Network unreachable'}\n\n` +
           'Check: printer is ON, on Wi-Fi, and IP is correct.',
           [

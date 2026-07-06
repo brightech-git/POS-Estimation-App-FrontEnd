@@ -120,12 +120,13 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
     if (saveError) { toast.show({ message: saveError, type: 'error' }); clearSaveError(); }
   }, [saveError]);
 
-  // Save success → TCP print
+  // Save success → TCP print + refresh last est no
   useEffect(() => {
     if (savedEstNo && printParamsRef.current) {
       const params = { ...printParamsRef.current, estNo: savedEstNo };
       printParamsRef.current = null;
       executePrint(params);
+      loadLastEst();   // update "D XXXX" button to the just-saved bill
     }
   }, [savedEstNo]);
 

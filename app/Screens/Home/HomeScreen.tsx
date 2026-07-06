@@ -18,7 +18,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AsyncStorageHelper } from '../../utils/AsyncStorageHelper';
 import { Colors, Typography, Spacing, Radius, Shadow } from '../../components/common/theme';
 import { useDashboard } from '../../api/hooks/useDashboard';
-import { sumByType, getPaymentSummary } from '../../types/Dashboard';
+import { sumByType, getPaymentSummary, getNodeBreakdown } from '../../types/Dashboard';
 import type { RootStackParamList } from '../../Navigations/AppNavigator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
@@ -77,6 +77,13 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const handleRefresh = useCallback(() => fetch(fromDate, toDate), [fromDate, toDate, fetch]);
   const handleApply   = useCallback(() => fetch(fromDate, toDate), [fromDate, toDate, fetch]);
 
+  const handleReset = useCallback(() => {
+    const today = todayISO();
+    setFromDate(today);
+    setToDate(today);
+    fetch(today, today);
+  }, [fetch]);
+
   const openDatePicker = (field: 'from' | 'to') => {
     setDatePickerField(field);
     setDpValue(field === 'from' ? fromDate : toDate);
@@ -101,7 +108,8 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const netSales       = (totalSales !== null && totalReturn !== null && totalCancel !== null)
     ? totalSales - totalReturn - totalCancel
     : null;
-  const paymentSummary = data ? getPaymentSummary(data.salesCollection)                : [];
+  const paymentSummary  = data ? getPaymentSummary(data.salesCollection)  : [];
+  const nodeBreakdown   = data ? getNodeBreakdown(data.salesCollection)   : [];
 
   return (
     <SafeAreaView style={s.safe}>
@@ -142,6 +150,9 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 <TouchableOpacity style={s.applyBtn} onPress={handleApply} activeOpacity={0.8}>
                   <Text style={s.applyBtnTxt}>Apply</Text>
                 </TouchableOpacity>
+                <TouchableOpacity style={s.resetBtn} onPress={handleReset} activeOpacity={0.8}>
+                  <Text style={s.resetBtnTxt}>↺</Text>
+                </TouchableOpacity>
               </View>
             </View>
 
@@ -176,6 +187,20 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
                   <StatRow label="Net Sales"     value={netSales    !== null ? `₹ ${fmt(netSales)}`    : 'N/A'} valueColor={Colors.success} bold />
                 </SectionCard>
 
+
+                {/* Payment Collection */}
+                {paymentSummary.length > 0 && (
+                  <SectionCard title="Payment Collection" icon="💳">
+                    {paymentSummary.map(p => (
+                      <View key={p.type} style={s.paymentRow}>
+                        <View style={[s.paymentDot, { backgroundColor: paymentColor(p.type) }]} />
+                        <Text style={s.paymentType}>{p.type}</Text>
+                        <Text style={[s.paymentAmt, { color: paymentColor(p.type) }]}>₹ {fmt(p.amount)}</Text>
+                      </View>
+                    ))}
+                  </SectionCard>
+                )}
+
                 {/* Estimates */}
                 <SectionCard title="Estimates" icon="📋">
                   <StatRow label="Estimate Amount"  value={`₹ ${fmt(data.estimates.estimateAmount)}`}    valueColor={Colors.primary} bold />
@@ -186,14 +211,30 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
                   <StatRow label="Total Tax"        value={`₹ ${fmt(data.estimates.totalTax)}`}          valueColor={Colors.textSecondary} />
                 </SectionCard>
 
-                {/* Payment Collection */}
-                {paymentSummary.length > 0 && (
-                  <SectionCard title="Payment Collection" icon="💳">
-                    {paymentSummary.map(p => (
-                      <View key={p.type} style={s.paymentRow}>
-                        <View style={[s.paymentDot, { backgroundColor: paymentColor(p.type) }]} />
-                        <Text style={s.paymentType}>{p.type}</Text>
-                        <Text style={[s.paymentAmt, { color: paymentColor(p.type) }]}>₹ {fmt(p.amount)}</Text>
+                
+
+                {/* Node-wise Breakdown */}
+                {nodeBreakdown.length > 0 && (
+                  <SectionCard title="Node-wise Breakdown" icon="🏪">
+                    {/* Header */}
+                    <View style={s.nodeRow}>
+                      <Text style={[s.nodeCell, s.nodeHead, { flex: 2 }]}>Counter</Text>
+                      <Text style={[s.nodeCell, s.nodeHead]}>Sales</Text>
+                      <Text style={[s.nodeCell, s.nodeHead]}>Returns</Text>
+                      <Text style={[s.nodeCell, s.nodeHead]}>Cancels</Text>
+                      <Text style={[s.nodeCell, s.nodeHead]}>Net</Text>
+                    </View>
+                    <View style={s.divider} />
+                    {nodeBreakdown.map((row, i) => (
+                      <View key={row.nodeName}>
+                        <View style={s.nodeRow}>
+                          <Text style={[s.nodeCell, s.nodeName, { flex: 2 }]} numberOfLines={2}>{row.nodeName}</Text>
+                          <Text style={[s.nodeCell, { color: Colors.primary }]}>₹{fmt(row.sales, 0)}</Text>
+                          <Text style={[s.nodeCell, { color: Colors.error }]}>₹{fmt(row.returns, 0)}</Text>
+                          <Text style={[s.nodeCell, { color: Colors.warning }]}>₹{fmt(row.cancels, 0)}</Text>
+                          <Text style={[s.nodeCell, { color: Colors.success, fontWeight: '700' }]}>₹{fmt(row.net, 0)}</Text>
+                        </View>
+                        {i < nodeBreakdown.length - 1 && <View style={s.nodeDivider} />}
                       </View>
                     ))}
                   </SectionCard>
@@ -429,6 +470,8 @@ const s = StyleSheet.create({
   dateSepTxt:   { fontSize: 16, color: Colors.textDisabled },
   applyBtn:     { backgroundColor: Colors.primary, borderRadius: Radius.md, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm + 2 },
   applyBtnTxt:  { fontSize: Typography.fontSizeSM, color: Colors.white, fontWeight: Typography.fontWeightBold },
+  resetBtn:     { backgroundColor: Colors.background, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border, paddingHorizontal: Spacing.sm + 2, paddingVertical: Spacing.sm + 2 },
+  resetBtnTxt:  { fontSize: 16, color: Colors.textSecondary, fontWeight: '700' },
 
   errorBox:  { backgroundColor: Colors.errorBg, borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.md, borderLeftWidth: 3, borderLeftColor: Colors.error },
   errorTxt:  { color: Colors.error, fontSize: Typography.fontSizeSM },
@@ -458,6 +501,13 @@ const s = StyleSheet.create({
   paymentDot:  { width: 10, height: 10, borderRadius: 5 },
   paymentType: { flex: 1, fontSize: Typography.fontSizeSM, color: Colors.textPrimary, fontWeight: '500' },
   paymentAmt:  { fontSize: Typography.fontSizeSM, fontWeight: Typography.fontWeightBold },
+
+  // Node breakdown table
+  nodeRow:     { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
+  nodeCell:    { flex: 1, fontSize: 11, color: Colors.textPrimary, textAlign: 'right' },
+  nodeHead:    { color: Colors.textSecondary, fontWeight: '700', textTransform: 'uppercase', fontSize: 10 },
+  nodeName:    { textAlign: 'left', fontWeight: '600', fontSize: 11, color: Colors.textPrimary },
+  nodeDivider: { height: 1, backgroundColor: Colors.border, opacity: 0.5 },
 
   // Master grid
   masterGrid:      { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.sm },

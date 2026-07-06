@@ -104,10 +104,11 @@ export const SIZE = {
 };
 
 export const PRINTER = {
-  BY_OPER:    (operCode: string | number) => `/printer-setting/operator/${operCode}`,
-  CREATE:     '/printer-setting',
-  UPDATE:     (printCode: number) => `/printer-setting/${printCode}`,
-  ACTIVATE:   (printCode: number) => `/printer-setting/${printCode}/activate`,
-  DEACTIVATE: (printCode: number) => `/printer-setting/${printCode}/deactivate`,
-  DELETE:     (printCode: number) => `/printer-setting/${printCode}`,
+  ALL:       '/printer-config',
+  ACTIVE:    '/printer-config/active',
+  CREATE:    '/printer-config',
+  BY_ID:     (id: number) => `/printer-config/${id}`,
+  UPDATE:    (id: number) => `/printer-config/${id}`,
+  MARK_USED: (id: number) => `/printer-config/${id}/mark-used`,
+  DELETE:    (id: number) => `/printer-config/${id}`,
 };

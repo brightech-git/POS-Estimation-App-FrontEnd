@@ -54,9 +54,15 @@ export interface ImageBitmapProcessorHandle {
   process(params: ReceiptPrintParams, printerWidthPx?: number): Promise<ImageBitmapResult>;
 }
 
+// ─── Font scale ───────────────────────────────────────────────────────────────
+// Change ONE number here to resize every piece of text on the receipt.
+// All CSS font-size values below are multiples of this base (in px).
+const FONT_BASE = 25;   // ← change this to scale the whole receipt up or down
+
 // ─── HTML receipt builder ─────────────────────────────────────────────────────
 
 function buildHtml(params: ReceiptPrintParams, W: number): string {
+  const F = FONT_BASE;
 
   const p = JSON.stringify({
     estNo:    params.estNo,
@@ -84,10 +90,6 @@ function buildHtml(params: ReceiptPrintParams, W: number): string {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- Cinzel: closest freely-available Trajan Pro alternative (classical Roman capitals) -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&display=swap" rel="stylesheet">
 <!-- html2canvas: renders DOM → canvas without a headless browser -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <style>
@@ -96,28 +98,29 @@ body {
   width:${W}px;
   background:#fff;
   font-family: Arial, Helvetica, sans-serif;
-  font-size: 13px;
+  font-size: ${F}px;
   color: #000;
   -webkit-print-color-adjust: exact;
 }
 
-/* ── Trajan / Cinzel headings ── */
+/* ── Bold headings (same Arial family, just bold) ── */
 .trajan {
-  font-family: 'Cinzel', 'Times New Roman', serif;
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 700;
   letter-spacing: 0.5px;
 }
 
 /* ── Receipt wrapper ── */
 #receipt {
   width: ${W}px;
-  padding: 6px 8px 10px 8px;
+  padding: 6px 8px 12px 8px;
   background: #fff;
 }
 
 /* ── Logo banner ── */
 .logo-wrap {
   text-align: center;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 .logo-wrap img {
   width: ${W - 16}px;
@@ -129,21 +132,21 @@ body {
 .sep {
   border: none;
   border-top: 1px dashed #000;
-  margin: 4px 0;
+  margin: ${Math.round(F * 0.3)}px 0;
 }
 .sep-double {
   border: none;
   border-top: 3px double #000;
-  margin: 4px 0;
+  margin: ${Math.round(F * 0.3)}px 0;
 }
 
 /* ── Section title ── */
 .title {
   text-align: center;
-  font-size: 15px;
+  font-size: ${Math.round(F * 1.18)}px;
   font-weight: 700;
-  letter-spacing: 2px;
-  padding: 3px 0;
+  letter-spacing: 3px;
+  padding: ${Math.round(F * 0.24)}px 0;
 }
 
 /* ── Meta row (Est No / Date / Time) ── */
@@ -151,9 +154,9 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  font-size: 12px;
-  padding: 3px 0;
-  line-height: 1.6;
+  font-size: ${Math.round(F * 0.94)}px;
+  padding: ${Math.round(F * 0.24)}px 0;
+  line-height: 1.7;
 }
 .meta-row .left  { text-align: left; }
 .meta-row .right { text-align: right; }
@@ -161,9 +164,9 @@ body {
 
 /* ── Customer block ── */
 .customer {
-  font-size: 12px;
-  line-height: 1.7;
-  padding: 2px 0;
+  font-size: ${Math.round(F * 0.94)}px;
+  line-height: 1.8;
+  padding: ${Math.round(F * 0.18)}px 0;
 }
 .customer b { font-weight: 700; }
 
@@ -171,28 +174,28 @@ body {
 .items-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: ${Math.round(F * 0.88)}px;
 }
 .items-table th {
   font-weight: 700;
   text-align: left;
   border-bottom: 1px solid #000;
-  padding: 2px 2px;
+  padding: ${Math.round(F * 0.18)}px 2px;
   white-space: nowrap;
 }
 .items-table th.r,
 .items-table td.r { text-align: right; }
 .items-table td {
-  padding: 2px 2px;
+  padding: ${Math.round(F * 0.18)}px 2px;
   vertical-align: top;
   word-break: break-word;
 }
 .tag-no {
-  font-size: 11px;
+  font-size: ${Math.round(F * 0.76)}px;
   color: #333;
 }
 .disc-hint {
-  font-size: 10px;
+  font-size: ${Math.round(F * 0.71)}px;
   color: #555;
   white-space: nowrap;
 }
@@ -201,9 +204,9 @@ body {
 .totals-row {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
-  padding: 1px 0;
-  line-height: 1.6;
+  font-size: ${Math.round(F * 0.94)}px;
+  padding: ${Math.round(F * 0.12)}px 0;
+  line-height: 1.7;
 }
 .totals-row b { font-weight: 700; }
 
@@ -211,41 +214,41 @@ body {
 .net-total {
   display: flex;
   justify-content: space-between;
-  font-size: 15px;
+  font-size: ${Math.round(F * 1.18)}px;
   font-weight: 700;
-  padding: 3px 0;
+  padding: ${Math.round(F * 0.24)}px 0;
 }
 
 /* ── Count row ── */
 .count-row {
-  font-size: 12px;
-  padding: 2px 0;
+  font-size: ${Math.round(F * 0.94)}px;
+  padding: ${Math.round(F * 0.18)}px 0;
   display: flex;
-  gap: 12px;
+  gap: ${Math.round(F * 0.94)}px;
 }
 .count-row b { font-weight: 700; }
 
 /* ── QR code ── */
 .qr-wrap {
-  margin: 8px 0 4px 0;
+  margin: ${Math.round(F * 0.6)}px 0 ${Math.round(F * 0.35)}px 0;
 }
-.qr-wrap img { width: 60px; height: 60px; }
+.qr-wrap img { width: ${Math.round(F * 4.7)}px; height: ${Math.round(F * 4.7)}px; }
 
 /* ── Salesman ── */
 .salesman {
-  font-size: 12px;
-  padding: 3px 0;
-  line-height: 1.6;
+  font-size: ${Math.round(F * 0.94)}px;
+  padding: ${Math.round(F * 0.24)}px 0;
+  line-height: 1.7;
 }
 .salesman b { font-weight: 700; }
 
 /* ── Footer ── */
 .footer {
   text-align: center;
-  font-size: 11px;
+  font-size: ${Math.round(F * 0.88)}px;
   font-weight: 700;
-  padding: 2px 0;
-  line-height: 1.8;
+  padding: ${Math.round(F * 0.18)}px 0;
+  line-height: 1.9;
 }
 </style>
 </head>
@@ -276,11 +279,11 @@ body {
   <table class="items-table">
     <thead>
       <tr>
-        <th style="width:28px">S.No</th>
+        <th style="width:${Math.round(F*2.2)}px">S.No</th>
         <th>Product</th>
-        <th class="r" style="width:46px">Qty/Wt</th>
-        <th class="r" style="width:54px">Rate</th>
-        <th class="r" style="width:58px">Amount</th>
+        <th class="r" style="width:${Math.round(F*4.4)}px">Qty/Wt</th>
+        <th class="r" style="width:${Math.round(F*4.4)}px">Rate</th>
+        <th class="r" style="width:${Math.round(F*4.8)}px">Amount</th>
       </tr>
     </thead>
     <tbody id="items-body"></tbody>
@@ -412,9 +415,14 @@ document.getElementById('count-row').innerHTML =
 
 /* ── QR Code (native ESC/POS command handles actual QR on printer;   ── */
 /* ── here we render a small visual QR using Google Charts API)       ── */
-var qrUrl = 'https://chart.googleapis.com/chart?cht=qr&chs=60x60&chl=' + encodeURIComponent(P.estNo) + '&choe=UTF-8';
-document.getElementById('qr-wrap').innerHTML =
-  '<img src="' + qrUrl + '" width="60" height="60" alt="QR">';
+var qrSize = ${Math.round(F * 4.7)};
+var qrUrl = 'https://chart.googleapis.com/chart?cht=qr&chs=' + qrSize + 'x' + qrSize + '&chl=' + encodeURIComponent(P.estNo) + '&choe=UTF-8';
+var qrImg = new Image();
+qrImg.crossOrigin = 'anonymous';
+qrImg.width  = qrSize;
+qrImg.height = qrSize;
+document.getElementById('qr-wrap').innerHTML = '';
+document.getElementById('qr-wrap').appendChild(qrImg);
 
 /* ── Salesman ─────────────────────────────────────────────────────── */
 if (P.salesman) {
@@ -423,9 +431,9 @@ if (P.salesman) {
 }
 
 /* ══ Capture receipt to 1-bit via html2canvas ════════════════════════ */
-document.fonts.ready.then(function() {
+/* Wait for QR image + fonts before capturing */
+function doCapture() {
   var receipt = document.getElementById('receipt');
-
   html2canvas(receipt, {
     scale:           1,
     width:           W,
@@ -450,7 +458,7 @@ document.fonts.ready.then(function() {
           if (x < w) {
             var idx  = (row * w + x) * 4;
             var gray = 0.299 * pix[idx] + 0.587 * pix[idx+1] + 0.114 * pix[idx+2];
-            if (gray < 175) byte |= (0x80 >> bit);
+            if (gray < 220) byte |= (0x80 >> bit);
           }
         }
         res[row * bpr + bx] = byte;
@@ -475,8 +483,14 @@ document.fonts.ready.then(function() {
       ok: false, error: 'html2canvas: ' + (e && e.message ? e.message : String(e))
     }));
   });
+} // doCapture
 
-}); // document.fonts.ready
+document.fonts.ready.then(function() {
+  // Set QR src AFTER fonts ready — then wait for QR image to load before capture
+  qrImg.onload  = function() { doCapture(); };
+  qrImg.onerror = function() { doCapture(); }; // still capture even if QR fails
+  qrImg.src = qrUrl;
+});
 
 } catch(e) {
   window.ReactNativeWebView.postMessage(JSON.stringify({
@@ -543,9 +557,9 @@ export const ImageBitmapProcessor = forwardRef<ImageBitmapProcessorHandle, {}>(
           return;
         }
 
-        const { Buffer: Buf } = require('buffer') as { Buffer: typeof Buffer };
-        const buf   = Buf.from(msg.base64!, 'base64');
-        const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+        const binary = atob(msg.base64!);
+        const bytes  = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
 
         pending.resolve({
           data:        bytes,

@@ -49,6 +49,29 @@ export interface DashboardResponse {
 export const sumByType = (items: SalesCollectionItem[], type: string): number =>
   items.filter(i => i.type === type).reduce((acc, i) => acc + i.amount, 0);
 
+/** Node-wise breakdown: group by nodeName, sum Sales/Returns/Cancels */
+export interface NodeBreakdownRow {
+  nodeName: string;
+  sales:    number;
+  returns:  number;
+  cancels:  number;
+  net:      number;
+}
+
+export const getNodeBreakdown = (items: SalesCollectionItem[]): NodeBreakdownRow[] => {
+  const map = new Map<string, NodeBreakdownRow>();
+  for (const i of items) {
+    const key = i.nodeName ?? 'Unknown';
+    if (!map.has(key)) map.set(key, { nodeName: key, sales: 0, returns: 0, cancels: 0, net: 0 });
+    const row = map.get(key)!;
+    if (i.type === 'Sales Amount')        row.sales   += i.amount;
+    else if (i.type === 'Sales Return Amount') row.returns += i.amount;
+    else if (i.type === 'Cancel Amount')  row.cancels += i.amount;
+  }
+  for (const row of map.values()) row.net = row.sales - row.returns - row.cancels;
+  return Array.from(map.values());
+};
+
 /** Group salesCollection ord=4 payment rows and sum per type */
 export const getPaymentSummary = (
   items: SalesCollectionItem[],

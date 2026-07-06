@@ -5,7 +5,6 @@ import type { CustomerInfo } from '../types/customer';
 import { Buffer } from "buffer";
 import { FONTS, PRINTER_COMMANDS, buildQRCode } from './printerCommands';
 
-const TCP_PORT = 9100; // default thermal printer port
 
 // ─── Layout constants (42-char / 80mm paper) ─────────────────────────────────
 const W = 46;// total char width
@@ -35,7 +34,7 @@ export const checkPrinterConnection = (
     };
 
     const client = TcpSocket.createConnection(
-      { host: printer.printerName, port: TCP_PORT, reuseAddress: true },
+      { host: printer.ipAddress, port: printer.port, reuseAddress: true },
       () => { try { client.destroy(); } catch (_) {} done({ connected: true }); },
     );
     client.setTimeout(5000);
@@ -294,7 +293,7 @@ export const printEscPosBuffer = (printer: Printer, data: Buffer): Promise<void>
     const err = (e: Error) => { if (!settled) { settled = true; clearTimeout(guard); reject(e); } };
 
     const client = TcpSocket.createConnection(
-      { host: printer.printerName, port: TCP_PORT, reuseAddress: true },
+      { host: printer.ipAddress, port: printer.port, reuseAddress: true },
       () => {
         client.write(data, undefined, writeErr => {
           if (writeErr) { try { client.destroy(); } catch (_) {} err(writeErr); return; }
@@ -320,7 +319,7 @@ export const printEstimation = (printer: Printer, content: string): Promise<void
     const err = (e: Error) => { if (!settled) { settled = true; clearTimeout(guard); reject(e); } };
 
     const client = TcpSocket.createConnection(
-      { host: printer.printerName, port: TCP_PORT, reuseAddress: true },
+      { host: printer.ipAddress, port: printer.port, reuseAddress: true },
       () => {
         client.write(Buffer.from(content, 'utf8'), undefined, writeErr => {
           if (writeErr) { try { client.destroy(); } catch (_) {} err(writeErr); return; }

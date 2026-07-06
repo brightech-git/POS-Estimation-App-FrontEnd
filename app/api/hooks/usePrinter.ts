@@ -1,19 +1,21 @@
 import {
-  getPrintersByOperCode,
+  getAllPrinters,
+  getActivePrinters,
+  getPrinterById,
   createPrinterSetting,
   updatePrinterSetting,
-  activatePrinter,
-  deactivatePrinter,
+  markPrinterUsed,
   deletePrinterSetting,
 } from '../services/printerService';
 
 export type { Printer, PrinterPayload } from '../services/printerService';
 
 export const usePrinterService = () => ({
-  getPrintersByOperCode,
+  getAllPrinters,
+  getActivePrinters,
+  getPrinterById,
   createPrinterSetting,
   updatePrinterSetting,
-  activatePrinter,
-  deactivatePrinter,
+  markPrinterUsed,
   deletePrinterSetting,
 });

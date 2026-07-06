@@ -24,47 +24,58 @@ const PrinterSettingsScreen: React.FC<Props> = ({ navigation }) => {
   const printerService = usePrinterService();
   const isMounted      = useRef(true);
 
-  const [printers,   setPrinters]   = useState<Printer[]>([]);
-  const [loading,    setLoading]    = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [saving,     setSaving]     = useState(false);
-  const [testing,    setTesting]    = useState<number | null>(null);
-  const [editingCode,setEditingCode]= useState<number | null>(null);
-
-  const [printerName, setPrinterName] = useState('');   // IP address stored here
-  const [billType,    setBillType]    = useState('ES');
+  const [printers,    setPrinters]    = useState<Printer[]>([]);
+  const [loading,     setLoading]     = useState(true);
+  const [refreshing,  setRefreshing]  = useState(false);
+  const [saving,      setSaving]      = useState(false);
+  const [testing,     setTesting]     = useState<number | null>(null);
+  const [editingId,   setEditingId]   = useState<number | null>(null);
   const [operCode,    setOperCode]    = useState('');
+
+  // ── Form fields ──
+  const [ipAddress,  setIpAddress]  = useState('');
+  const [port,       setPort]       = useState('9100');
+  const [name,       setName]       = useState('');
+  const [formActive, setFormActive] = useState(true);
 
   useEffect(() => {
     isMounted.current = true;
     AsyncStorageHelper.getOperCode().then(code => {
-      if (code && isMounted.current) { setOperCode(code); loadPrinters(code); }
-      else setLoading(false);
+      if (code && isMounted.current) setOperCode(code);
     });
+    loadPrinters();
     return () => { isMounted.current = false; };
   }, []);
 
-  const loadPrinters = useCallback(async (empId?: string) => {
-    const id = empId ?? operCode;
-    if (!id) return;
+  const loadPrinters = useCallback(async () => {
     try {
-      const list = await printerService.getPrintersByOperCode(id);
+      const list = await printerService.getAllPrinters();
       if (isMounted.current) setPrinters(list ?? []);
     } catch {
       toast.show({ message: 'Failed to load printers', type: 'error' });
     } finally {
       if (isMounted.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [operCode]);
+  }, []);
 
-  const resetForm = () => { setPrinterName(''); setBillType('ES'); setEditingCode(null); };
+  const resetForm = () => {
+    setIpAddress('');
+    setPort('9100');
+    setName('');
+    setFormActive(true);
+    setEditingId(null);
+  };
 
   const validate = () => {
-    if (!printerName.trim()) {
+    if (!ipAddress.trim()) {
       toast.show({ message: 'Enter printer IP address', type: 'warning' }); return false;
     }
-    if (!isValidIP(printerName.trim())) {
+    if (!isValidIP(ipAddress.trim())) {
       toast.show({ message: 'Invalid IP address (e.g. 192.168.1.100)', type: 'warning' }); return false;
+    }
+    const portNum = parseInt(port);
+    if (isNaN(portNum) || portNum < 1 || portNum > 65535) {
+      toast.show({ message: 'Invalid port (1–65535)', type: 'warning' }); return false;
     }
     return true;
   };
@@ -74,16 +85,17 @@ const PrinterSettingsScreen: React.FC<Props> = ({ navigation }) => {
     setSaving(true);
     try {
       const payload = {
-        operCode:    Number(operCode),
-        printerName: printerName.trim(),
-        billType:    billType.trim() || 'ES',
-        active:      'N',
+        ipAddress: ipAddress.trim(),
+        port:      parseInt(port),
+        name:      name.trim() || ipAddress.trim(),
+        active:    formActive,
       };
-      if (editingCode) {
-        await printerService.updatePrinterSetting(editingCode, payload);
+      if (editingId) {
+        await printerService.updatePrinterSetting(editingId, payload);
         toast.show({ message: 'Printer updated', type: 'success' });
       } else {
-        await printerService.createPrinterSetting(payload);
+        const createdBy = parseInt(operCode) || 0;
+        await printerService.createPrinterSetting(payload, createdBy);
         toast.show({ message: 'Printer added', type: 'success' });
       }
       resetForm();
@@ -95,23 +107,31 @@ const PrinterSettingsScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
-  const handleActivate = async (printer: Printer) => {
+  const handleToggleActive = async (printer: Printer) => {
     try {
-      await printerService.activatePrinter(printer.printCode);
-      toast.show({ message: `"${printer.printerName}" set as active`, type: 'success' });
+      await printerService.updatePrinterSetting(printer.id, {
+        ipAddress: printer.ipAddress,
+        port:      printer.port,
+        name:      printer.name,
+        active:    !printer.active,
+      });
+      toast.show({
+        message: printer.active ? 'Printer deactivated' : `"${printer.name}" set as active`,
+        type:    'success',
+      });
       await loadPrinters();
     } catch (e: any) {
-      toast.show({ message: e?.message ?? 'Failed to activate', type: 'error' });
+      toast.show({ message: e?.message ?? 'Failed to update', type: 'error' });
     }
   };
 
   const handleDelete = (printer: Printer) => {
-    Alert.alert('Delete Printer', `Delete "${printer.printerName}"?`, [
+    Alert.alert('Delete Printer', `Delete "${printer.name || printer.ipAddress}"?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete', style: 'destructive', onPress: async () => {
           try {
-            await printerService.deletePrinterSetting(printer.printCode);
+            await printerService.deletePrinterSetting(printer.id);
             toast.show({ message: 'Printer deleted', type: 'success' });
             await loadPrinters();
           } catch (e: any) {
@@ -123,13 +143,13 @@ const PrinterSettingsScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const handleTest = async (printer: Printer) => {
-    setTesting(printer.printCode);
+    setTesting(printer.id);
     try {
       const result = await checkPrinterConnection(printer);
       if (result.connected) {
-        Alert.alert('✅ Connected', `${printer.printerName} is online.`);
+        Alert.alert('✅ Connected', `${printer.name || printer.ipAddress} is online.`);
       } else {
-        Alert.alert('❌ Offline', `${printer.printerName}\n${result.error ?? 'Cannot connect'}`);
+        Alert.alert('❌ Offline', `${printer.ipAddress}\n${result.error ?? 'Cannot connect'}`);
       }
     } finally {
       if (isMounted.current) setTesting(null);
@@ -137,18 +157,20 @@ const PrinterSettingsScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const handleEdit = (printer: Printer) => {
-    setEditingCode(printer.printCode);
-    setPrinterName(printer.printerName);
-    setBillType(printer.billType ?? 'ES');
+    setEditingId(printer.id);
+    setIpAddress(printer.ipAddress);
+    setPort(String(printer.port));
+    setName(printer.name ?? '');
+    setFormActive(printer.active === true);
   };
 
   const renderItem = ({ item }: { item: Printer }) => {
-    const isActive = item.active === 'Y';
+    const isActive = item.active === true;
     return (
       <View style={[styles.printerCard, isActive && styles.activeCard]}>
         <View style={styles.printerInfo}>
           <View style={styles.nameRow}>
-            <Text style={styles.printerIp}>{item.printerName}</Text>
+            <Text style={styles.printerIp}>{item.name || item.ipAddress}</Text>
             {isActive && (
               <View style={styles.activeBadge}>
                 <View style={styles.activeDot} />
@@ -156,21 +178,27 @@ const PrinterSettingsScreen: React.FC<Props> = ({ navigation }) => {
               </View>
             )}
           </View>
-          <Text style={styles.printerMeta}>Port 9100 · Bill: {item.billType ?? 'ES'}</Text>
+          <Text style={styles.printerMeta}>{item.ipAddress} · Port {item.port}</Text>
+          {item.lastUsed && (
+            <Text style={styles.printerMeta}>
+              Last used: {new Date(item.lastUsed).toLocaleString('en-IN')}
+            </Text>
+          )}
         </View>
 
         <View style={styles.actions}>
-          {!isActive && (
-            <TouchableOpacity style={[styles.btn, styles.btnSet]} onPress={() => handleActivate(item)}>
-              <Text style={styles.btnTxt}>✓</Text>
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            style={[styles.btn, isActive ? styles.btnDeactivate : styles.btnSet]}
+            onPress={() => handleToggleActive(item)}
+          >
+            <Text style={styles.btnTxt}>{isActive ? '●' : '✓'}</Text>
+          </TouchableOpacity>
           <TouchableOpacity
             style={[styles.btn, styles.btnTest]}
             onPress={() => handleTest(item)}
-            disabled={testing === item.printCode}
+            disabled={testing === item.id}
           >
-            {testing === item.printCode
+            {testing === item.id
               ? <ActivityIndicator size="small" color={Colors.white} />
               : <Text style={styles.btnTxt}>📡</Text>}
           </TouchableOpacity>
@@ -207,33 +235,55 @@ const PrinterSettingsScreen: React.FC<Props> = ({ navigation }) => {
       >
         {/* ── Form ── */}
         <View style={styles.card}>
-          <Text style={styles.sectionLabel}>{editingCode ? 'EDIT PRINTER' : 'ADD PRINTER'}</Text>
+          <Text style={styles.sectionLabel}>{editingId ? 'EDIT PRINTER' : 'ADD PRINTER'}</Text>
 
-          <Text style={styles.fieldLabel}>Printer IP Address <Text style={styles.req}>*</Text></Text>
+          <Text style={styles.fieldLabel}>Printer Name</Text>
           <TextInput
             style={styles.input}
-            value={printerName}
-            onChangeText={setPrinterName}
+            value={name}
+            onChangeText={setName}
+            placeholder="e.g. Counter Printer"
+            placeholderTextColor={Colors.textDisabled}
+            autoCapitalize="words"
+          />
+
+          <Text style={styles.fieldLabel}>IP Address <Text style={styles.req}>*</Text></Text>
+          <TextInput
+            style={styles.input}
+            value={ipAddress}
+            onChangeText={setIpAddress}
             placeholder="192.168.1.100"
             placeholderTextColor={Colors.textDisabled}
             keyboardType="numeric"
             autoCapitalize="none"
           />
 
-          <Text style={styles.fieldLabel}>Bill Type</Text>
+          <Text style={styles.fieldLabel}>Port <Text style={styles.req}>*</Text></Text>
           <TextInput
             style={styles.input}
-            value={billType}
-            onChangeText={setBillType}
-            placeholder="ES"
+            value={port}
+            onChangeText={setPort}
+            placeholder="9100"
             placeholderTextColor={Colors.textDisabled}
-            autoCapitalize="characters"
+            keyboardType="numeric"
           />
 
-          <Text style={styles.hint}>Port 9100 is used by default for all printers.</Text>
+          <TouchableOpacity
+            style={styles.toggleRow}
+            onPress={() => setFormActive(v => !v)}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.fieldLabel}>Status</Text>
+            <View style={[styles.toggleTrack, formActive && styles.toggleTrackOn]}>
+              <View style={[styles.toggleThumb, formActive && styles.toggleThumbOn]} />
+            </View>
+            <Text style={[styles.toggleLabel, { color: formActive ? Colors.success : Colors.textSecondary }]}>
+              {formActive ? 'Active' : 'Inactive'}
+            </Text>
+          </TouchableOpacity>
 
           <View style={styles.formBtns}>
-            {editingCode && (
+            {editingId && (
               <TouchableOpacity style={styles.cancelBtn} onPress={resetForm}>
                 <Text style={styles.cancelBtnTxt}>Cancel</Text>
               </TouchableOpacity>
@@ -245,7 +295,7 @@ const PrinterSettingsScreen: React.FC<Props> = ({ navigation }) => {
             >
               {saving
                 ? <ActivityIndicator color={Colors.white} />
-                : <Text style={styles.saveBtnTxt}>{editingCode ? '💾 Update' : '+ Add Printer'}</Text>}
+                : <Text style={styles.saveBtnTxt}>{editingId ? '💾 Update' : '+ Add Printer'}</Text>}
             </TouchableOpacity>
           </View>
         </View>
@@ -257,7 +307,7 @@ const PrinterSettingsScreen: React.FC<Props> = ({ navigation }) => {
             ? <Text style={styles.emptyTxt}>No printers yet. Add one above.</Text>
             : <FlatList
                 data={printers}
-                keyExtractor={item => String(item.printCode)}
+                keyExtractor={item => String(item.id)}
                 renderItem={renderItem}
                 scrollEnabled={false}
               />}
@@ -268,10 +318,10 @@ const PrinterSettingsScreen: React.FC<Props> = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  root:         { flex: 1, backgroundColor: Colors.background },
-  scroll:       { flex: 1 },
-  scrollContent:{ padding: Spacing.lg },
-  centered:     { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  root:          { flex: 1, backgroundColor: Colors.background },
+  scroll:        { flex: 1 },
+  scrollContent: { padding: Spacing.lg },
+  centered:      { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
   card: {
     backgroundColor: Colors.white, borderRadius: Radius.lg,
@@ -286,14 +336,29 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary, marginBottom: 4, marginTop: Spacing.sm,
   },
   req:  { color: Colors.error },
-  hint: { fontSize: Typography.fontSizeXS, color: Colors.textSecondary, marginTop: 4, marginBottom: Spacing.sm },
   input: {
     borderWidth: 1.5, borderColor: Colors.border, borderRadius: Radius.md,
     paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm,
     fontSize: Typography.fontSizeMD, color: Colors.textPrimary,
     backgroundColor: Colors.white, minHeight: 44, marginBottom: Spacing.sm,
   },
-  formBtns:   { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.sm },
+  toggleRow: {
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
+    paddingVertical: Spacing.sm, marginTop: 4,
+  },
+  toggleTrack: {
+    width: 44, height: 24, borderRadius: 12,
+    backgroundColor: Colors.border, justifyContent: 'center', padding: 2,
+  },
+  toggleTrackOn:  { backgroundColor: Colors.success },
+  toggleThumb: {
+    width: 20, height: 20, borderRadius: 10,
+    backgroundColor: Colors.white, alignSelf: 'flex-start',
+  },
+  toggleThumbOn:  { alignSelf: 'flex-end' },
+  toggleLabel:    { fontSize: Typography.fontSizeSM, fontWeight: Typography.fontWeightSemiBold },
+
+  formBtns:     { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.sm },
   cancelBtn: {
     borderWidth: 1.5, borderColor: Colors.border, borderRadius: Radius.md,
     paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg, alignItems: 'center',
@@ -304,8 +369,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md, alignItems: 'center', ...Shadow.sm,
   },
   saveBtnDisabled: { opacity: 0.6 },
-  saveBtnTxt: { color: Colors.white, fontWeight: Typography.fontWeightBold, fontSize: Typography.fontSizeMD },
-  emptyTxt:   { textAlign: 'center', color: Colors.textSecondary, paddingVertical: Spacing.lg },
+  saveBtnTxt:  { color: Colors.white, fontWeight: Typography.fontWeightBold, fontSize: Typography.fontSizeMD },
+  emptyTxt:    { textAlign: 'center', color: Colors.textSecondary, paddingVertical: Spacing.lg },
 
   printerCard: {
     flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.background,
@@ -326,13 +391,14 @@ const styles = StyleSheet.create({
   activeDot:       { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.white },
   activeBadgeText: { color: Colors.white, fontSize: 10, fontWeight: Typography.fontWeightBold },
 
-  actions: { flexDirection: 'row', gap: Spacing.xs },
-  btn:     { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  btnTxt:  { color: Colors.white, fontSize: 14, fontWeight: '700' },
-  btnSet:  { backgroundColor: Colors.success },
-  btnTest: { backgroundColor: Colors.info },
-  btnEdit: { backgroundColor: Colors.warning },
-  btnDel:  { backgroundColor: Colors.error },
+  actions:      { flexDirection: 'row', gap: Spacing.xs },
+  btn:          { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  btnTxt:       { color: Colors.white, fontSize: 14, fontWeight: '700' },
+  btnSet:       { backgroundColor: Colors.success },
+  btnDeactivate:{ backgroundColor: Colors.textSecondary },
+  btnTest:      { backgroundColor: Colors.info },
+  btnEdit:      { backgroundColor: Colors.warning },
+  btnDel:       { backgroundColor: Colors.error },
 });
 
 export default PrinterSettingsScreen;

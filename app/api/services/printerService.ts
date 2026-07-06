@@ -1,67 +1,71 @@
 import { callApi } from '../apiClient';
 import { PRINTER } from '../endpoints';
 
-// ─── Types (mirror backend PrinterSetting entity) ─────────────────────────────
+// ─── Types (mirror backend PrinterConfig entity) ──────────────────────────────
+
 export interface Printer {
-  printCode:   number;
-  operCode:    number;
-  printerName: string;   // stored IP address for TCP connection
-  billType?:   string;
-  active:      string;   // "Y" | "N"
-  createdBy?:  number;
-  createdDate?: string;
-  createdTime?: string;
+  id:            number;
+  ipAddress:     string;
+  port:          number;
+  name:          string;
+  active:        boolean;
+  createdBy?:    number;
+  createdAt?:    string;
+  lastModified?: string;
+  lastUsed?:     string;
 }
 
 export interface PrinterPayload {
-  printCode?:  number;
-  operCode:    number;
-  printerName: string;
-  billType?:   string;
-  active?:     string;   // "Y" | "N"
+  ipAddress: string;
+  port:      number;
+  name:      string;
+  active?:   boolean;
 }
 
-// ── GET /printer-setting/operator/{operCode} ──────────────────────
-export const getPrintersByOperCode = (operCode: string | number) =>
-  callApi<never, Printer[]>({
-    method: 'get',
-    url:    PRINTER.BY_OPER(operCode),
-  });
+// Backend wraps every response: { success, message, data: T }
+interface WrappedResponse<T> {
+  success: boolean;
+  message: string;
+  data:    T;
+}
 
-// ── POST /printer-setting  (createdBy sent via axiosInstance header) ──
-export const createPrinterSetting = (data: PrinterPayload) =>
-  callApi<PrinterPayload, Printer>({
-    method: 'post',
-    url:    PRINTER.CREATE,
+const unwrap = <T>(res: WrappedResponse<T>): T => res?.data ?? (res as unknown as T);
+
+// ── GET /printer-config ───────────────────────────────────────────────
+export const getAllPrinters = () =>
+  callApi<never, WrappedResponse<Printer[]>>({ method: 'get', url: PRINTER.ALL })
+    .then(unwrap);
+
+// ── GET /printer-config/active ────────────────────────────────────────
+export const getActivePrinters = () =>
+  callApi<never, WrappedResponse<Printer[]>>({ method: 'get', url: PRINTER.ACTIVE })
+    .then(unwrap);
+
+// ── GET /printer-config/{id} ──────────────────────────────────────────
+export const getPrinterById = (id: number) =>
+  callApi<never, WrappedResponse<Printer>>({ method: 'get', url: PRINTER.BY_ID(id) })
+    .then(unwrap);
+
+// ── POST /printer-config ──────────────────────────────────────────────
+export const createPrinterSetting = (data: PrinterPayload, createdBy: number) =>
+  callApi<PrinterPayload, WrappedResponse<Printer>>({
+    method:  'post',
+    url:     PRINTER.CREATE,
     data,
-  });
+    headers: { CREATEDBY: String(createdBy) },
+  }).then(unwrap);
 
-// ── PUT /printer-setting/{printCode} ─────────────────────────────
-export const updatePrinterSetting = (printCode: number, data: PrinterPayload) =>
-  callApi<PrinterPayload, Printer>({
-    method: 'put',
-    url:    PRINTER.UPDATE(printCode),
-    data,
-  });
+// ── PUT /printer-config/{id} ──────────────────────────────────────────
+export const updatePrinterSetting = (id: number, data: PrinterPayload) =>
+  callApi<PrinterPayload, WrappedResponse<Printer>>({ method: 'put', url: PRINTER.UPDATE(id), data })
+    .then(unwrap);
 
-// ── PATCH /printer-setting/{printCode}/activate ───────────────────
-// Server deactivates all others automatically
-export const activatePrinter = (printCode: number) =>
-  callApi<never, { message: string; data: Printer }>({
-    method: 'patch',
-    url:    PRINTER.ACTIVATE(printCode),
-  });
+// ── PUT /printer-config/{id}/mark-used ───────────────────────────────
+export const markPrinterUsed = (id: number) =>
+  callApi<never, WrappedResponse<Printer>>({ method: 'put', url: PRINTER.MARK_USED(id) })
+    .then(unwrap);
 
-// ── PATCH /printer-setting/{printCode}/deactivate ────────────────
-export const deactivatePrinter = (printCode: number) =>
-  callApi<never, { message: string; data: Printer }>({
-    method: 'patch',
-    url:    PRINTER.DEACTIVATE(printCode),
-  });
-
-// ── DELETE /printer-setting/{printCode} ──────────────────────────
-export const deletePrinterSetting = (printCode: number) =>
-  callApi<never, void>({
-    method: 'delete',
-    url:    PRINTER.DELETE(printCode),
-  });
+// ── DELETE /printer-config/{id} ──────────────────────────────────────
+export const deletePrinterSetting = (id: number) =>
+  callApi<never, WrappedResponse<void>>({ method: 'delete', url: PRINTER.DELETE(id) })
+    .then(unwrap);
