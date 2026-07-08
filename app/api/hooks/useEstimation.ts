@@ -16,7 +16,8 @@ export const useFetchControls = () => {
     if (loaded) return;
     try {
       const res: any = await callApi({ method: 'get', url: CONTROLS.ALL });
-      const type = res?.data?.TAXTYPE?.controlText === 'I' ? 'INCLUSIVE' : 'EXCLUSIVE';
+      const raw = res?.data?.TAXTYPE?.ctrlText?.toUpperCase();
+      const type: TaxType = raw === 'E' ? 'EXCLUSIVE' : 'INCLUSIVE';
       setTaxType(type);
     } catch (_) {}
     finally { setLoaded(true); }
