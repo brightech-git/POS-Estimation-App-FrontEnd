@@ -366,8 +366,8 @@ const EstimationScreen: React.FC<Props> = ({ navigation }) => {
     <View style={styles.root}>
       <Header
         title="Estimation"
-        showBack
-        onBack={() => navigation.goBack()}
+        showMenu
+        onMenu={() => (navigation as any).openDrawer()}
         actions={[
           {
             icon: <Text style={styles.headerIcon}>🖨</Text>,

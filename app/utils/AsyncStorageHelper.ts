@@ -64,6 +64,18 @@ const saveCompanyName = (name: string) =>
 const getCompanyName = () => AsyncStorage.getItem(KEYS.COMPANY_NAME);
 const getCompanyCode = () => AsyncStorage.getItem(KEYS.COMPANY_CODE);
 
+// ── Printer connection type (stored locally per printer ID) ──────
+const getPrinterConnectionType = async (printerId: number): Promise<'wifi' | 'bluetooth'> => {
+  const val = await AsyncStorage.getItem(`@pos_printer_conn_${printerId}`);
+  return (val === 'bluetooth') ? 'bluetooth' : 'wifi';
+};
+
+const setPrinterConnectionType = (printerId: number, type: 'wifi' | 'bluetooth') =>
+  AsyncStorage.setItem(`@pos_printer_conn_${printerId}`, type);
+
+const removePrinterConnectionType = (printerId: number) =>
+  AsyncStorage.removeItem(`@pos_printer_conn_${printerId}`);
+
 // ── Clear on logout ───────────────────────────────────────────────
 const clearSession = () =>
   AsyncStorage.multiRemove(Object.values(KEYS));
@@ -82,5 +94,8 @@ export const AsyncStorageHelper = {
   saveCompanyName,
   getCompanyName,
   getCompanyCode,
+  getPrinterConnectionType,
+  setPrinterConnectionType,
+  removePrinterConnectionType,
   clearSession,
 };

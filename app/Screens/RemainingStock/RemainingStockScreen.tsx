@@ -267,11 +267,11 @@ const RemainingStockScreen: React.FC<Props> = ({ navigation }) => {
       <View style={styles.topBar}>
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={() => navigation.goBack()}
+          onPress={() => (navigation as any).openDrawer()}
           activeOpacity={0.7}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <Text style={styles.backIcon}>‹</Text>
+          <Text style={styles.backIcon}>☰</Text>
         </TouchableOpacity>
         <Text style={styles.topBarTitle}>Remaining Stock</Text>
         <TouchableOpacity

@@ -3,16 +3,20 @@ import { PRINTER } from '../endpoints';
 
 // ─── Types (mirror backend PrinterConfig entity) ──────────────────────────────
 
+export type ConnectionType = 'wifi' | 'bluetooth';
+
 export interface Printer {
-  id:            number;
-  ipAddress:     string;
-  port:          number;
-  name:          string;
-  active:        boolean;
-  createdBy?:    number;
-  createdAt?:    string;
-  lastModified?: string;
-  lastUsed?:     string;
+  id:              number;
+  ipAddress:       string;   // WiFi: IP address | Bluetooth: MAC address (AA:BB:CC:DD:EE:FF)
+  port:            number;   // WiFi: TCP port (9100) | Bluetooth: ignored
+  name:            string;
+  active:          boolean;
+  createdBy?:      number;
+  createdAt?:      string;
+  lastModified?:   string;
+  lastUsed?:       string;
+  // Frontend-only field — stored in AsyncStorage, not in backend
+  connectionType?: ConnectionType;
 }
 
 export interface PrinterPayload {

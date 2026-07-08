@@ -39,6 +39,8 @@ const Header: React.FC<HeaderProps> = ({
   title,
   subtitle,
   showBack = false,
+  showMenu = false,
+  onMenu,
   onBack,
   actions = [],
   backgroundColor = Colors.primary,
@@ -55,9 +57,19 @@ const Header: React.FC<HeaderProps> = ({
           elevated && Shadow.md,
         ]}
       >
-        {/* Left — back button */}
+        {/* Left — back or hamburger */}
         <View style={styles.left}>
-          {showBack && (
+          {showMenu && (
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={onMenu}
+              activeOpacity={0.7}
+              accessibilityLabel="Open menu"
+            >
+              <Text style={styles.menuHamburger}>☰</Text>
+            </TouchableOpacity>
+          )}
+          {showBack && !showMenu && (
             <TouchableOpacity
               style={styles.iconBtn}
               onPress={onBack}
@@ -152,6 +164,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  menuHamburger: {
+    color: Colors.textInverse,
+    fontSize: 22,
+    fontWeight: Typography.fontWeightBold,
   },
   backArrow: {
     color: Colors.textInverse,

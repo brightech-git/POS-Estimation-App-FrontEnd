@@ -13,6 +13,8 @@ import {
   SafeAreaView,
   StatusBar,
 } from 'react-native';
+import { useNavigation, DrawerActions } from '@react-navigation/native';
+import Header from '../../components/common/Header';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { AsyncStorageHelper } from '../../utils/AsyncStorageHelper';
@@ -22,7 +24,6 @@ import { sumByType, getPaymentSummary, getNodeBreakdown } from '../../types/Dash
 import type { RootStackParamList } from '../../Navigations/AppNavigator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
-type Tab = 'dashboard' | 'pages';
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
 const todayISO = () => new Date().toISOString().split('T')[0];
@@ -57,7 +58,6 @@ const paymentColor = (type: string) => PAYMENT_COLORS[type] ?? '#546E7A';
 
 // ── Screen ────────────────────────────────────────────────────────────────────
 const HomeScreen: React.FC<Props> = ({ navigation }) => {
-  const [activeTab, setActiveTab]           = useState<Tab>('dashboard');
   const [operName,  setOperName]            = useState('');
   const [fromDate,  setFromDate]            = useState(todayISO());
   const [toDate,    setToDate]              = useState(todayISO());
@@ -95,11 +95,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     setDatePickerField(null);
   };
 
-  const handleLogout = async () => {
-    await AsyncStorageHelper.clearSession();
-    navigation.replace('Login');
-  };
-
   // Derived
   const apiError       = !!error && !data;
   const totalSales     = data ? sumByType(data.salesCollection, 'Sales Amount')        : null;
@@ -113,23 +108,16 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <SafeAreaView style={s.safe}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
+      <Header
+        title="Dashboard"
+        subtitle={operName ? `Welcome, ${operName}` : undefined}
+        showMenu
+        onMenu={() => navigation.dispatch(DrawerActions.openDrawer())}
+      />
 
-      {/* ── Top Bar ── */}
-      <View style={s.topBar}>
-        <View>
-          <Text style={s.appName}>RTM POS</Text>
-          {operName ? <Text style={s.welcomeTxt}>Welcome, {operName} 👋</Text> : null}
-        </View>
-        <TouchableOpacity onPress={handleLogout} style={s.logoutBtn} activeOpacity={0.8}>
-          <Text style={s.logoutTxt}>⏻  Logout</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* ── Content (flex:1 so bottom tab stays fixed) ── */}
+      {/* ── Content ── */}
       <View style={s.content}>
-        {activeTab === 'dashboard' ? (
-          <ScrollView
+        <ScrollView
             contentContainerStyle={s.scroll}
             showsVerticalScrollIndicator={false}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={handleRefresh} colors={[Colors.primary]} />}
@@ -258,54 +246,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
             <View style={{ height: Spacing.xxxl }} />
           </ScrollView>
-        ) : (
-          /* ── Pages Tab ── */
-          <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-            <Text style={s.pagesTitle}>Modules</Text>
-            <Text style={s.pagesSub}>Select a module to open</Text>
-
-            <TouchableOpacity style={s.moduleCard} activeOpacity={0.85}
-              onPress={() => navigation.navigate('Estimation')}>
-              <View style={[s.moduleIconWrap, { backgroundColor: '#E3F2FD' }]}>
-                <Text style={s.moduleIcon}>📋</Text>
-              </View>
-              <View style={s.moduleTxt}>
-                <Text style={s.moduleTitle}>Estimation</Text>
-                <Text style={s.moduleSub}>Create &amp; manage estimates</Text>
-              </View>
-              <Text style={s.moduleArrow}>›</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={[s.moduleCard, { marginTop: Spacing.md }]} activeOpacity={0.85}
-              onPress={() => navigation.navigate('RemainingStock')}>
-              <View style={[s.moduleIconWrap, { backgroundColor: '#E8F5E9' }]}>
-                <Text style={s.moduleIcon}>📦</Text>
-              </View>
-              <View style={s.moduleTxt}>
-                <Text style={s.moduleTitle}>Remaining Stock</Text>
-                <Text style={s.moduleSub}>View &amp; filter stock balances</Text>
-              </View>
-              <Text style={s.moduleArrow}>›</Text>
-            </TouchableOpacity>
-
-            <View style={{ height: Spacing.xxxl }} />
-          </ScrollView>
-        )}
-      </View>
-
-      {/* ── Bottom Tab Bar ── */}
-      <View style={s.tabBar}>
-        <TouchableOpacity style={s.tabItem} onPress={() => setActiveTab('dashboard')} activeOpacity={0.8}>
-          <Text style={[s.tabIcon, activeTab === 'dashboard' && s.tabIconActive]}>📊</Text>
-          <Text style={[s.tabLabel, activeTab === 'dashboard' && s.tabLabelActive]}>Dashboard</Text>
-          {activeTab === 'dashboard' && <View style={s.tabIndicator} />}
-        </TouchableOpacity>
-
-        <TouchableOpacity style={s.tabItem} onPress={() => setActiveTab('pages')} activeOpacity={0.8}>
-          <Text style={[s.tabIcon, activeTab === 'pages' && s.tabIconActive]}>🗂️</Text>
-          <Text style={[s.tabLabel, activeTab === 'pages' && s.tabLabelActive]}>Modules</Text>
-          {activeTab === 'pages' && <View style={s.tabIndicator} />}
-        </TouchableOpacity>
       </View>
 
       {/* ── Date Picker Modal ── */}
