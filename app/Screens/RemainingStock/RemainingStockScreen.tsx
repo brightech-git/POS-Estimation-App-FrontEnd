@@ -368,12 +368,12 @@ const RemainingStockScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Summary</Text>
               <View style={styles.summaryGrid}>
-                <SummaryItem label="Tagged PCS"  value={summary.tagedPCS} />
-                <SummaryItem label="Sale PCS"    value={summary.salePCS} />
-                <SummaryItem label="Balance PCS" value={summary.balancePCS} highlight />
-                <SummaryItem label="Tagged Wt"   value={Number(summary.tagedWT).toFixed(3)} />
-                <SummaryItem label="Sale Wt"     value={Number(summary.saleWT).toFixed(3)} />
-                <SummaryItem label="Balance Wt"  value={Number(summary.balanceWT).toFixed(3)} highlight />
+                <SummaryItem label="Tagged PCS"  value={summary.TagedPCS} />
+                <SummaryItem label="Sale PCS"    value={summary.SalePCS} />
+                <SummaryItem label="Balance PCS" value={summary.BalancePCS} highlight />
+                <SummaryItem label="Tagged Wt"   value={Number(summary.TagedWT).toFixed(3)} />
+                <SummaryItem label="Sale Wt"     value={Number(summary.SaleWT).toFixed(3)} />
+                <SummaryItem label="Balance Wt"  value={Number(summary.BalanceWT).toFixed(3)} highlight />
               </View>
             </View>
           )}
@@ -387,7 +387,7 @@ const RemainingStockScreen: React.FC<Props> = ({ navigation }) => {
               <Table
                 columns={dynamicColumns}
                 data={data.data}
-                keyExtractor={(item: any, i) => `${item.tagNo}-${i}`}
+                keyExtractor={(item: any, i) => `${item.TagNo}-${i}`}
                 emptyText="No stock records found."
                 striped
               />

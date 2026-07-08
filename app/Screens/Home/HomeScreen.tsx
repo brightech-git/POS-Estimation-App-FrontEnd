@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Dimensions,
   Modal,
   Pressable,
@@ -22,7 +23,6 @@ import { sumByType, getPaymentSummary, getNodeBreakdown } from '../../types/Dash
 import type { RootStackParamList } from '../../Navigations/AppNavigator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
-type Tab = 'dashboard' | 'pages';
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
 const todayISO = () => new Date().toISOString().split('T')[0];
@@ -57,7 +57,16 @@ const paymentColor = (type: string) => PAYMENT_COLORS[type] ?? '#546E7A';
 
 // ── Screen ────────────────────────────────────────────────────────────────────
 const HomeScreen: React.FC<Props> = ({ navigation }) => {
-  const [activeTab, setActiveTab]           = useState<Tab>('dashboard');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const slideAnim = useRef(new Animated.Value(W * 0.78)).current;
+
+  const openSidebar = () => {
+    setSidebarOpen(true);
+    Animated.timing(slideAnim, { toValue: 0, duration: 280, useNativeDriver: true }).start();
+  };
+  const closeSidebar = () => {
+    Animated.timing(slideAnim, { toValue: W * 0.78, duration: 240, useNativeDriver: true }).start(() => setSidebarOpen(false));
+  };
   const [operName,  setOperName]            = useState('');
   const [fromDate,  setFromDate]            = useState(todayISO());
   const [toDate,    setToDate]              = useState(todayISO());
@@ -121,15 +130,14 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           <Text style={s.appName}>RTM POS</Text>
           {operName ? <Text style={s.welcomeTxt}>Welcome, {operName} 👋</Text> : null}
         </View>
-        <TouchableOpacity onPress={handleLogout} style={s.logoutBtn} activeOpacity={0.8}>
-          <Text style={s.logoutTxt}>⏻  Logout</Text>
+        <TouchableOpacity onPress={openSidebar} style={s.menuBtn} activeOpacity={0.8}>
+          <Text style={s.menuTxt}>☰</Text>
         </TouchableOpacity>
       </View>
 
-      {/* ── Content (flex:1 so bottom tab stays fixed) ── */}
+      {/* ── Content ── */}
       <View style={s.content}>
-        {activeTab === 'dashboard' ? (
-          <ScrollView
+        <ScrollView
             contentContainerStyle={s.scroll}
             showsVerticalScrollIndicator={false}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={handleRefresh} colors={[Colors.primary]} />}
@@ -258,55 +266,53 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
             <View style={{ height: Spacing.xxxl }} />
           </ScrollView>
-        ) : (
-          /* ── Pages Tab ── */
-          <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-            <Text style={s.pagesTitle}>Modules</Text>
-            <Text style={s.pagesSub}>Select a module to open</Text>
-
-            <TouchableOpacity style={s.moduleCard} activeOpacity={0.85}
-              onPress={() => navigation.navigate('Estimation')}>
-              <View style={[s.moduleIconWrap, { backgroundColor: '#E3F2FD' }]}>
-                <Text style={s.moduleIcon}>📋</Text>
-              </View>
-              <View style={s.moduleTxt}>
-                <Text style={s.moduleTitle}>Estimation</Text>
-                <Text style={s.moduleSub}>Create &amp; manage estimates</Text>
-              </View>
-              <Text style={s.moduleArrow}>›</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={[s.moduleCard, { marginTop: Spacing.md }]} activeOpacity={0.85}
-              onPress={() => navigation.navigate('RemainingStock')}>
-              <View style={[s.moduleIconWrap, { backgroundColor: '#E8F5E9' }]}>
-                <Text style={s.moduleIcon}>📦</Text>
-              </View>
-              <View style={s.moduleTxt}>
-                <Text style={s.moduleTitle}>Remaining Stock</Text>
-                <Text style={s.moduleSub}>View &amp; filter stock balances</Text>
-              </View>
-              <Text style={s.moduleArrow}>›</Text>
-            </TouchableOpacity>
-
-            <View style={{ height: Spacing.xxxl }} />
-          </ScrollView>
-        )}
       </View>
 
-      {/* ── Bottom Tab Bar ── */}
-      <View style={s.tabBar}>
-        <TouchableOpacity style={s.tabItem} onPress={() => setActiveTab('dashboard')} activeOpacity={0.8}>
-          <Text style={[s.tabIcon, activeTab === 'dashboard' && s.tabIconActive]}>📊</Text>
-          <Text style={[s.tabLabel, activeTab === 'dashboard' && s.tabLabelActive]}>Dashboard</Text>
-          {activeTab === 'dashboard' && <View style={s.tabIndicator} />}
-        </TouchableOpacity>
+      {/* ── Sidebar Drawer ── */}
+      <Modal visible={sidebarOpen} animationType="none" transparent onRequestClose={closeSidebar}>
+        <Pressable style={s.sidebarBackdrop} onPress={closeSidebar}>
+          <Animated.View style={[s.sidebar, { transform: [{ translateX: slideAnim }] }]}>
+            <Pressable onPress={e => e.stopPropagation()}>
+            <View style={s.sidebarHeader}>
+              <Text style={s.sidebarTitle}>RTM POS</Text>
+              {operName ? <Text style={s.sidebarSub}>{operName}</Text> : null}
+            </View>
 
-        <TouchableOpacity style={s.tabItem} onPress={() => setActiveTab('pages')} activeOpacity={0.8}>
-          <Text style={[s.tabIcon, activeTab === 'pages' && s.tabIconActive]}>🗂️</Text>
-          <Text style={[s.tabLabel, activeTab === 'pages' && s.tabLabelActive]}>Modules</Text>
-          {activeTab === 'pages' && <View style={s.tabIndicator} />}
-        </TouchableOpacity>
-      </View>
+            <Text style={s.sidebarSection}>MODULES</Text>
+
+            <TouchableOpacity style={s.sidebarItem} activeOpacity={0.8}
+              onPress={() => { closeSidebar(); navigation.navigate('Estimation'); }}>
+              <View style={[s.sidebarIconWrap, { backgroundColor: '#E3F2FD' }]}>
+                <Text style={s.sidebarIcon}>📋</Text>
+              </View>
+              <View style={s.sidebarItemTxt}>
+                <Text style={s.sidebarItemTitle}>Estimation</Text>
+                <Text style={s.sidebarItemSub}>Create &amp; manage estimates</Text>
+              </View>
+              <Text style={s.sidebarArrow}>›</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={s.sidebarItem} activeOpacity={0.8}
+              onPress={() => { closeSidebar(); navigation.navigate('RemainingStock'); }}>
+              <View style={[s.sidebarIconWrap, { backgroundColor: '#E8F5E9' }]}>
+                <Text style={s.sidebarIcon}>📦</Text>
+              </View>
+              <View style={s.sidebarItemTxt}>
+                <Text style={s.sidebarItemTitle}>Remaining Stock</Text>
+                <Text style={s.sidebarItemSub}>View &amp; filter stock balances</Text>
+              </View>
+              <Text style={s.sidebarArrow}>›</Text>
+            </TouchableOpacity>
+
+            <View style={s.sidebarDivider} />
+
+            <TouchableOpacity style={s.sidebarLogout} activeOpacity={0.8} onPress={handleLogout}>
+              <Text style={s.sidebarLogoutTxt}>⏻  Logout</Text>
+            </TouchableOpacity>
+            </Pressable>
+          </Animated.View>
+        </Pressable>
+      </Modal>
 
       {/* ── Date Picker Modal ── */}
       <Modal
@@ -425,32 +431,43 @@ const s = StyleSheet.create({
   },
   appName:    { fontSize: Typography.fontSizeXXL, fontWeight: '800', color: Colors.white },
   welcomeTxt: { fontSize: Typography.fontSizeSM, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
-  logoutBtn:  { backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: Radius.full, paddingHorizontal: Spacing.md, paddingVertical: 6 },
-  logoutTxt:  { fontSize: Typography.fontSizeSM, color: Colors.white, fontWeight: Typography.fontWeightSemiBold },
+  menuBtn:    { backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: Radius.full, paddingHorizontal: Spacing.md, paddingVertical: 6 },
+  menuTxt:    { fontSize: 22, color: Colors.white, fontWeight: '700' },
 
   scroll: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg },
 
-  // Bottom tab bar
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: Colors.white,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    paddingBottom: Spacing.sm,
-    ...Shadow.lg,
+  // Sidebar
+  sidebarBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', flexDirection: 'row-reverse' },
+  sidebar: {
+    width: W * 0.78, backgroundColor: Colors.white, paddingTop: Spacing.xxl,
+    paddingBottom: Spacing.xxxl, ...Shadow.lg,
   },
-  tabItem: {
-    flex: 1, alignItems: 'center', paddingTop: Spacing.sm,
-    paddingBottom: 2, position: 'relative',
+  sidebarHeader: {
+    paddingHorizontal: Spacing.xl, paddingBottom: Spacing.lg,
+    borderBottomWidth: 1, borderBottomColor: Colors.border, marginBottom: Spacing.md,
   },
-  tabIcon:        { fontSize: 22 },
-  tabIconActive:  { },
-  tabLabel:       { fontSize: 11, color: Colors.textDisabled, marginTop: 3, fontWeight: '600' },
-  tabLabelActive: { color: Colors.primary },
-  tabIndicator:   {
-    position: 'absolute', top: 0, left: '20%', right: '20%',
-    height: 3, backgroundColor: Colors.primary, borderRadius: 2,
+  sidebarTitle:   { fontSize: Typography.fontSizeXXL, fontWeight: '800', color: Colors.primary },
+  sidebarSub:     { fontSize: Typography.fontSizeSM, color: Colors.textSecondary, marginTop: 2 },
+  sidebarSection: {
+    fontSize: 10, fontWeight: '700', color: Colors.textDisabled,
+    letterSpacing: 1, paddingHorizontal: Spacing.xl, marginBottom: Spacing.sm,
   },
+  sidebarItem: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: Spacing.xl, paddingVertical: Spacing.md,
+  },
+  sidebarIconWrap: { width: 42, height: 42, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', marginRight: Spacing.md },
+  sidebarIcon:     { fontSize: 22 },
+  sidebarItemTxt:  { flex: 1 },
+  sidebarItemTitle:{ fontSize: Typography.fontSizeMD, fontWeight: Typography.fontWeightBold, color: Colors.textPrimary },
+  sidebarItemSub:  { fontSize: Typography.fontSizeXS, color: Colors.textSecondary, marginTop: 2 },
+  sidebarArrow:    { fontSize: 24, color: Colors.textDisabled },
+  sidebarDivider:  { height: 1, backgroundColor: Colors.border, marginHorizontal: Spacing.xl, marginVertical: Spacing.lg },
+  sidebarLogout: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: Spacing.xl, paddingVertical: Spacing.md,
+  },
+  sidebarLogoutTxt:{ fontSize: Typography.fontSizeMD, color: Colors.error, fontWeight: Typography.fontWeightSemiBold },
 
   // Date range
   dateCard: {
@@ -516,17 +533,7 @@ const s = StyleSheet.create({
   masterChipValue: { fontSize: Typography.fontSizeMD, fontWeight: '800', color: Colors.textPrimary },
   masterChipLabel: { fontSize: 9, color: Colors.textSecondary, fontWeight: '600', textTransform: 'uppercase', textAlign: 'center', marginTop: 2 },
 
-  // Pages tab
-  pagesTitle: { fontSize: Typography.fontSizeXXL, fontWeight: '800', color: Colors.textPrimary, marginBottom: 4 },
-  pagesSub:   { fontSize: Typography.fontSizeSM, color: Colors.textSecondary, marginBottom: Spacing.xl },
 
-  moduleCard:     { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg, ...Shadow.md },
-  moduleIconWrap: { width: 48, height: 48, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', marginRight: Spacing.md },
-  moduleIcon:     { fontSize: 26 },
-  moduleTxt:      { flex: 1 },
-  moduleTitle:    { fontSize: Typography.fontSizeMD, fontWeight: Typography.fontWeightBold, color: Colors.textPrimary },
-  moduleSub:      { fontSize: Typography.fontSizeXS, color: Colors.textSecondary, marginTop: 2 },
-  moduleArrow:    { fontSize: 28, color: Colors.textSecondary },
 
   // Date picker modal
   dpBackdrop:  { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: Spacing.xl },

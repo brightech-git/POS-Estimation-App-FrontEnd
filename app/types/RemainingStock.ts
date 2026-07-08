@@ -1,29 +1,32 @@
 export interface RemainingStockItem {
   [key: string]: unknown;
-  productCode:    string;
-  productName:    string;
-  subProductCode: string | null;
-  subProductName: string | null;
-  tagNo:          string;
-  sizeCode:       string | null;
-  sizeName:       string | null;
-  brandCode:      string | null;
-  brandName:      string | null;
-  tagedPCS:       number;
-  salePCS:        number;
-  balancePCS:     number;
-  tagedWT:        number;
-  saleWT:         number;
-  balanceWT:      number;
+  ProductCode:    number;
+  ProductName:    string;
+  SubProductCode: number | null;
+  SubProductName: string | null;
+  TagNo:          string;
+  sellingRate:    number;
+  SizeCode:       number | null;
+  SizeName:       string | null;
+  BrandCode:      number | null;
+  BrandName:      string | null;
+  VendorCode:     string | null;
+  VendorName:     string | null;
+  TagedPCS:       number;
+  SalePCS:        number;
+  BalancePCS:     number;
+  TagedWT:        number;
+  SaleWT:         number;
+  BalanceWT:      number;
 }
 
 export interface RemainingStockSummary {
-  tagedPCS:   number;
-  salePCS:    number;
-  balancePCS: number;
-  tagedWT:    number;
-  saleWT:     number;
-  balanceWT:  number;
+  TagedPCS:   number;
+  SalePCS:    number;
+  BalancePCS: number;
+  TagedWT:    number;
+  SaleWT:     number;
+  BalanceWT:  number;
 }
 
 export interface RemainingStockResponse {
